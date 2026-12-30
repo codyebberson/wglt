@@ -1,6 +1,6 @@
 {
   "name": "wglt",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A WebGL2 game engine for roguelikes and turn-based games",
   "license": "MIT",
   "author": "Cody Ebberson",

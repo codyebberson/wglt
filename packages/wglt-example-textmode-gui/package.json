@@ -1,6 +1,6 @@
 {
   "name": "wglt-example-textmode-gui",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,6 @@
     "rimraf": "6.1.3",
     "typescript": "7.0.2",
     "vite": "8.1.5",
-    "wglt": "2.0.0"
+    "wglt": "2.1.0"
   }
 }
