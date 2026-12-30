@@ -117,8 +117,12 @@ export abstract class Component {
 
   /**
    * Called when another component is dropped onto this component.
+   * If this returns false, the drop is offered to this component's parent, and so on up the tree.
+   * If no component accepts it, the source moves back to where the drag started.
+   * To accept a drop that copies rather than moves the source (such as creating a shortcut),
+   * create the copy here and return false, so that the source moves back.
    * @param _source - The component being dropped.
-   * @returns True to accept the source at its new location, or false to restore its position.
+   * @returns True if this component accepted the source and placed it, or false to pass.
    */
   onDrop(_source: Component): boolean {
     // By default, do nothing

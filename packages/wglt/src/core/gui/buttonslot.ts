@@ -13,6 +13,17 @@ export class ButtonSlot extends Container {
     this.shortcutKey = shortcutKey;
   }
 
+  /**
+   * Adds a button to this slot, placed at the slot's origin.
+   * This includes a button that was dragged here, which would otherwise keep its drag position.
+   * @param child - The button to add.
+   */
+  addChild(child: Component): void {
+    child.rect.x = 0;
+    child.rect.y = 0;
+    super.addChild(child);
+  }
+
   get button(): Button | undefined {
     return this.children.length > 0 ? (this.children.get(0) as Button) : undefined;
   }

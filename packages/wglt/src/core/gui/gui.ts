@@ -21,6 +21,13 @@ export class GUI<TContext extends BaseApp = BaseApp> extends Container {
   dragElement?: Component;
   dragOffset?: Vec2;
 
+  /**
+   * Called when a dragged component is dropped on empty space, outside any other component.
+   * Return true if the drop was handled, for example by removing the component.
+   * Return false, or leave this unset, to move the component back to where the drag started.
+   */
+  onDropOutside?: (source: Component) => boolean;
+
   constructor(context: TContext) {
     super(new Rect(0, 0, context.pixelWidth, context.pixelHeight));
     this.context = context;
@@ -107,7 +114,10 @@ export class GUI<TContext extends BaseApp = BaseApp> extends Container {
         // Ignore hidden elements
         continue;
       }
-      // child.draw(app);
+      if (child === this.dragElement) {
+        // The drag element is drawn last, on top of everything else
+        continue;
+      }
       this.drawComponent(child);
     }
   }
@@ -242,10 +252,7 @@ export class GUI<TContext extends BaseApp = BaseApp> extends Container {
       dragElement.rect.y = mouse.y - dragOffset.y;
     } else {
       // End the drag
-      // TODO: How to represent dropping on the "root"?
-      // Should that just be implemented in custom "root" panel?
-      const target = this.getChildAt(mouse);
-      if (!target?.onDrop(dragElement)) {
+      if (!this.drop(this.getChildAt(mouse), dragElement)) {
         // If the target doesn't accept the drop, move back to the original location
         dragElement.rect.x = mouse.start.x - dragOffset.x;
         dragElement.rect.y = mouse.start.y - dragOffset.y;
@@ -256,5 +263,25 @@ export class GUI<TContext extends BaseApp = BaseApp> extends Container {
     }
 
     return true;
+  }
+
+  /**
+   * Offers a dropped component to the target under the mouse, then to each of its parents,
+   * until one accepts it. For example, a drop on a button in a slot is offered to the slot.
+   * A drop on empty space goes to onDropOutside.
+   * @param target - The component under the mouse, if any.
+   * @param source - The component being dropped.
+   * @returns True if the drop was accepted.
+   */
+  private drop(target: Component | undefined, source: Component): boolean {
+    if (!target || target === this) {
+      return !!this.onDropOutside?.(source);
+    }
+    for (let c: Component | undefined = target; c && c !== this; c = c.parent) {
+      if (c.onDrop(source)) {
+        return true;
+      }
+    }
+    return false;
   }
 }
