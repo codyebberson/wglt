@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Fail on error, so create-wglt is never published if wglt fails
+set -e
+
 PACKAGES=(
   "wglt"
   "create-wglt"

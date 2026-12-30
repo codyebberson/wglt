@@ -1,0 +1,44 @@
+name: Publish
+
+# Publishes wglt and create-wglt to npm using trusted publishing (OIDC).
+# To release: bump versions, commit, then push a matching tag, e.g. v2.0.0-beta.2.
+# Prerelease versions (containing "beta") are published under the "beta" dist-tag.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # Required for npm trusted publishing
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Upgrade npm # Trusted publishing requires npm 11.5.1 or later
+        run: npm install -g npm@latest
+      - name: Check tag matches package version
+        run: |
+          VERSION=$(node -p "require('./packages/wglt/package.json').version")
+          if [[ "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match package version $VERSION"
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm install
+      - name: Lint
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npm run test
+      - name: Publish
+        run: ./scripts/publish.sh
