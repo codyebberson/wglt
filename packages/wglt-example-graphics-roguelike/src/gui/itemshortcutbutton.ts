@@ -1,12 +1,13 @@
 import { ArrayList, Button, Component, GraphicsApp, GUI, Rect } from 'wglt';
 import { Item } from '../item';
 
+/** A shortcut to a kind of item. It uses the first matching item in the inventory. */
 export class ItemShortcutButton extends Button {
   readonly containerItems: ArrayList<Item>;
   readonly shortcutItem: Item;
 
-  constructor(rect: Rect, containerItems: ArrayList<Item>, shortcutItem: Item) {
-    super(rect, shortcutItem.sprite);
+  constructor(containerItems: ArrayList<Item>, shortcutItem: Item) {
+    super(new Rect(0, 0, 24, 24), shortcutItem.sprite);
     this.containerItems = containerItems;
     this.shortcutItem = shortcutItem;
     this.draggable = true;
@@ -51,12 +52,9 @@ export class ItemShortcutButton extends Button {
     return this.tooltip;
   }
 
+  /** Shows how many of the item are left, even when that is zero. */
   render(gui: GUI<GraphicsApp>): void {
+    this.badge = this.countItems().toString();
     gui.drawComponent(this, Button);
-
-    const app = gui.context;
-    const dst = this.screenRect;
-    const count = this.countItems();
-    app.drawRightString(dst.x2 - 3, dst.y2 - 10, count.toString());
   }
 }

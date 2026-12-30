@@ -17,6 +17,7 @@ import { FONT, HEIGHT, WIDTH } from './constants';
 import { Game } from './game';
 import { ItemContainerDialog } from './gui/itemcontainerdialog';
 import { ShortcutBar } from './gui/shortcutbar';
+import { isShortcut } from './gui/shortcutbuttonslot';
 import { MainMenu } from './mainmenu';
 import { createMap } from './mapgen';
 import { Palette } from './palette';
@@ -59,8 +60,17 @@ function newGame(): Game {
   };
   gui.addChild(playerStats);
 
-  const shortcutBar = new ShortcutBar(new Rect(1, HEIGHT - 26, 26 * 6, 26), buttonSlotRect, 6);
+  const shortcutBar = new ShortcutBar(1, HEIGHT - 26, 6);
   gui.addChild(shortcutBar);
+
+  // Dragging a shortcut off the bar removes it
+  gui.onDropOutside = (source): boolean => {
+    if (isShortcut(source)) {
+      source.parent?.removeChild(source);
+      return true;
+    }
+    return false;
+  };
 
   const inventoryButtonSlot = new ButtonSlot(
     new Rect(WIDTH - 8 - 26, HEIGHT - 26, 24, 24),

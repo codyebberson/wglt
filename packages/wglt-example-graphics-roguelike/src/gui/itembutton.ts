@@ -1,16 +1,26 @@
-import { ArrayList, Button, Component, GraphicsApp, GUI, Message, Rect } from 'wglt';
+import { ArrayList, Button, Component, GUI, Message, Rect } from 'wglt';
 import { Item } from '../item';
 
+/** A stack of items in the inventory. The badge shows the stack size. */
 export class ItemButton extends Button {
   readonly containerItems: ArrayList<Item>;
   readonly stackItems: ArrayList<Item>;
 
-  constructor(rect: Rect, containerItems: ArrayList<Item>, initialItem: Item) {
-    super(rect, initialItem.sprite);
+  constructor(containerItems: ArrayList<Item>, initialItem: Item) {
+    super(new Rect(0, 0, 24, 24), initialItem.sprite);
     this.containerItems = containerItems;
     this.stackItems = new ArrayList<Item>();
+    this.stackItems.addListener({
+      onAdd: (): void => this.updateBadge(),
+      onRemove: (): void => this.updateBadge(),
+    });
     this.stackItems.add(initialItem);
     this.draggable = true;
+  }
+
+  private updateBadge(): void {
+    const count = this.stackItems.length;
+    this.badge = count > 1 ? count.toString() : undefined;
   }
 
   click(): void {
@@ -23,35 +33,11 @@ export class ItemButton extends Button {
     }
   }
 
-  removeAll(): void {
-    for (let i = this.stackItems.length - 1; i >= 0; i--) {
-      this.containerItems.remove(this.stackItems.get(i));
-    }
-  }
-
   decorateTooltip(gui: GUI): Component | undefined {
     let tooltipMessages: Message[] | undefined;
     if (this.stackItems.length > 0) {
-      const item = this.stackItems.get(0);
-      tooltipMessages = item.tooltipMessages;
+      tooltipMessages = this.stackItems.get(0).tooltipMessages;
     }
-
-    if (tooltipMessages) {
-      return gui.fromMessages(tooltipMessages);
-    } else {
-      return undefined;
-    }
-  }
-
-  render(gui: GUI<GraphicsApp>): void {
-    gui.drawComponent(this, Button);
-
-    const app = gui.context;
-    const stackItems = this.stackItems;
-
-    if (stackItems.length > -1) {
-      const dst = this.screenRect;
-      app.drawRightString(dst.x2 - 3, dst.y2 - 10, stackItems.length.toString());
-    }
+    return tooltipMessages ? gui.fromMessages(tooltipMessages) : undefined;
   }
 }

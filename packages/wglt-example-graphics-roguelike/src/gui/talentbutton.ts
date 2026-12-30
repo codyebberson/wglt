@@ -7,8 +7,8 @@ export class TalentButton extends Button {
   readonly talent: Talent;
   readonly shortcut: boolean;
 
-  constructor(rect: Rect, talent: Talent, shortcut?: boolean) {
-    super(rect, talent.ability.sprite);
+  constructor(talent: Talent, shortcut?: boolean) {
+    super(new Rect(0, 0, 24, 24), talent.ability.sprite);
     this.talent = talent;
     this.shortcut = !!shortcut;
     this.draggable = true;
@@ -35,7 +35,10 @@ export class TalentButton extends Button {
 
     if (talent.cooldown > 0 && cooldownSprite) {
       const percent = 1.0 - talent.cooldown / talent.ability.cooldown;
-      const frame = Math.round(percent * cooldownSprite.frames);
+      const frame = Math.min(
+        cooldownSprite.frames - 1,
+        Math.floor(percent * cooldownSprite.frames)
+      );
       const u = cooldownSprite.x + frame * cooldownSprite.width;
       const v = cooldownSprite.y;
       const x = (rect.x + (rect.width - cooldownSprite.width) / 2) | 0;
