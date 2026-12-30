@@ -7,8 +7,12 @@ the WebGL2 game toolkit.
 
     npm init wglt
 
-You'll be prompted for a project name; the initializer clones the WGLT starter
-template, installs dependencies, and sets up a fresh git repository.
+or, to skip the prompt:
+
+    npm init wglt my-game
+
+The initializer copies the WGLT starter template, installs dependencies, and
+sets up a fresh git repository.
 
 ## License
 

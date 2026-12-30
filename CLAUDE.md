@@ -37,7 +37,8 @@ turbo run build        # Alternative turbo command
 
 ### Development Server
 ```bash
-npm run dev            # Start docs development server (Vite)
+npm run dev            # Serve the docs site (packages/wglt-docs/public) with http-server
+./scripts/website.sh   # After build: copy each example's dist into the docs site
 ```
 
 ### Linting and Formatting
@@ -54,9 +55,10 @@ npm run test           # Run tests across all packages
 ### Package Management
 This is a monorepo using npm workspaces:
 - `packages/wglt/`: Main engine library
-- `packages/wglt-docs/`: Documentation and examples site
+- `packages/wglt-docs/`: Static documentation site (`public/`); examples are copied in by `scripts/website.sh`
 - `packages/create-wglt/`: CLI tool for creating new projects
-- `packages/wglt-hello-world/`: Template project
+- `packages/wglt-example-*/`: Standalone Vite example projects (`graphics-*` and `textmode-*`)
+- `create-wglt` bundles `packages/wglt-example-graphics-hello-world` as its starter template at build time
 
 ## Code Style
 
@@ -70,15 +72,16 @@ The project uses Biome for formatting and linting with these key settings:
 
 ## Examples and Documentation
 
-Comprehensive examples are located in `packages/wglt-docs/examples/`:
-- `graphics/hello.ts`: Basic graphics mode usage
-- `graphics/perpetua/`: Full roguelike game example
-- `graphics/roguelike/`: Roguelike tutorial implementation
+Examples are standalone packages under `packages/wglt-example-*/`, each with `index.html` and `src/main.ts`:
 
-Each example includes both `.ts` and `.html` files for complete working demos.
+- `wglt-example-graphics-hello-world`: Basic graphics mode usage (also the `create-wglt` template)
+- `wglt-example-graphics-roguelike`: Graphics mode roguelike
+- `wglt-example-textmode-hello-world`: Basic text mode usage
+- `wglt-example-textmode-roguelike-2022`: Text mode roguelike tutorial implementation
 
 ## TypeScript Configuration
 
-- All packages use TypeScript 5.7.3
+- All packages use TypeScript 7
+- Node.js 22.12+ is required for development (tests use `--experimental-strip-types`)
 - Target ES modules with `.d.ts` type definitions
 - No external runtime dependencies in the main wglt package

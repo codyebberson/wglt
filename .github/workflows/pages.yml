@@ -15,14 +15,15 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-          cache: npm
+          node-version: '22'
       - name: Install dependencies
-        run: npm ci
-      - name: Build site
+        run: npm install
+      - name: Build packages
         run: npm run build
+      - name: Assemble website
+        run: ./scripts/website.sh
       - name: Deploy pages
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./packages/wglt-docs/dist
+          publish_dir: ./packages/wglt-docs/public

@@ -5,3 +5,4 @@ package-lock.json
 node_modules
 dist
 packages/wglt-docs/public/examples
+packages/create-wglt/template
