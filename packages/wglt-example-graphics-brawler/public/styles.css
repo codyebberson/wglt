@@ -1,0 +1,22 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #111;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+canvas {
+  image-rendering: pixelated;
+  outline: 0;
+  width: 100vw;
+}
+
+@media (min-aspect-ratio: 16 / 9) {
+  canvas {
+    height: 100vh;
+    width: auto;
+  }
+}
