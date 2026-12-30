@@ -1,104 +1,28 @@
-import { ArrayList, Container, getKeyForDigit, Rect } from 'wglt';
-import { Item } from '../item';
-import { Talent } from '../talent';
-import { ItemShortcutButton } from './itemshortcutbutton';
-import { ShortcutButtonSlot } from './shortcutbuttonslot';
+import { type Button, ButtonSlot, ButtonSlotGrid, getKeyForDigit } from 'wglt';
+import { BUTTON_SLOT_RECT } from '../constants';
+import type { Talent } from '../talent';
 import { TalentButton } from './talentbutton';
 
-export class ShortcutBar extends Container {
-  spacing: number;
-  slotRect: Rect;
+/** A shortcut slot for talents. Talent buttons move and swap between slots when dragged. */
+class TalentSlot extends ButtonSlot {
+  canAccept(button: Button): boolean {
+    return button instanceof TalentButton;
+  }
+}
 
-  constructor(rect: Rect, buttonSlotRect: Rect, count: number, spacing = 2) {
-    super(rect);
-    this.spacing = spacing;
-    this.slotRect = buttonSlotRect;
-
-    for (let i = 0; i < count; i++) {
-      const key = getKeyForDigit(i + 1);
-      const buttonSlot = new ShortcutButtonSlot(
-        new Rect(
-          0,
-          i * (buttonSlotRect.height + spacing),
-          buttonSlotRect.width,
-          buttonSlotRect.height
-        ),
-        key
-      );
-      this.addChild(buttonSlot);
-    }
+/** A column of talent slots, with shortcut keys 1 through 9, then 0. */
+export class ShortcutBar extends ButtonSlotGrid<TalentSlot> {
+  constructor(x: number, y: number, count: number) {
+    super(x, y, {
+      columns: 1,
+      rows: count,
+      slotWidth: BUTTON_SLOT_RECT.width,
+      slotHeight: BUTTON_SLOT_RECT.height,
+      createSlot: (rect, i) => new TalentSlot(rect, getKeyForDigit((i + 1) % 10)),
+    });
   }
 
-  addTalent(talent: Talent, rightToLeft = false): void {
-    if (this.containsTalent(talent)) {
-      return;
-    }
-    const slot = this.getFreeSlot(rightToLeft);
-    if (slot) {
-      slot.addChild(
-        new TalentButton(new Rect(0, 0, this.slotRect.width, this.slotRect.height), talent, true)
-      );
-    }
-  }
-
-  containsTalent(talent: Talent): boolean {
-    for (let i = 0; i < this.children.length; i++) {
-      const slot = this.children.get(i) as ShortcutButtonSlot;
-      if (slot.button && slot.button instanceof TalentButton && slot.button.talent === talent) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  addItem(items: ArrayList<Item>, item: Item, rightToLeft = false): void {
-    if (this.containsItem(item)) {
-      return;
-    }
-    const slot = this.getFreeSlot(rightToLeft);
-    if (slot) {
-      slot.addChild(
-        new ItemShortcutButton(
-          new Rect(0, 0, this.slotRect.width, this.slotRect.height),
-          items,
-          item
-        )
-      );
-    }
-  }
-
-  containsItem(item: Item): boolean {
-    for (let i = 0; i < this.children.length; i++) {
-      const slot = this.children.get(i) as ShortcutButtonSlot;
-      if (
-        slot.button &&
-        slot.button instanceof ItemShortcutButton &&
-        item.isStackable(slot.button.shortcutItem)
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private getFreeSlot(rightToLeft: boolean): ShortcutButtonSlot | undefined {
-    if (rightToLeft) {
-      // Right to left
-      for (let i = this.children.length - 1; i >= 0; i--) {
-        const slot = this.children.get(i) as ShortcutButtonSlot;
-        if (!slot.button) {
-          return slot;
-        }
-      }
-    } else {
-      // Left to right
-      for (let i = 0; i < this.children.length; i++) {
-        const slot = this.children.get(i) as ShortcutButtonSlot;
-        if (!slot.button) {
-          return slot;
-        }
-      }
-    }
-    return undefined;
+  addTalent(talent: Talent): void {
+    this.getFreeSlot()?.addChild(new TalentButton(talent));
   }
 }

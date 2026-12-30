@@ -1,49 +1,37 @@
-import { Message, Sprite } from 'wglt';
+import { Message } from 'wglt';
 import { type Ability, TargetType } from '../ability';
-import { Actor } from '../actor';
-import { ConfusedEnemy } from '../ai/confused';
+import type { Actor } from '../actor';
+import type { Player } from '../actors/player';
+import { ConfusedAI } from '../ai/confused';
 import { Sprites } from '../constants';
-import type { Game } from '../game';
 import { Palette } from '../palette';
 
-export class KickAbility implements Ability {
-  readonly game: Game;
-  name: string;
-  sprite: Sprite;
-  targetType: TargetType;
-  cooldown: number;
-  tooltipMessages: Message[];
-  minRange = 1;
-  maxRange = 1.5;
+const DAMAGE = 10;
+const CONFUSED_TURNS = 3;
+const COOLDOWN = 5;
 
-  constructor(game: Game) {
-    this.game = game;
-    this.name = 'KICK';
-    this.sprite = Sprites.KICK_ICON_16x16;
-    this.targetType = TargetType.ENTITY;
-    this.cooldown = 5;
-    this.tooltipMessages = [
-      new Message('KICK', Palette.WHITE),
-      new Message('USE LEG FOR 10 DAMAGE', Palette.YELLOW),
-      new Message('MAKE FOE PUNCH-DRUNK!', Palette.YELLOW),
-      new Message('RANGE: MELEE', Palette.GREEN),
-      new Message('DURATION: 3 TURNS', Palette.GREEN),
-      new Message('COOLDOWN: 5 TURNS', Palette.GREEN),
-    ];
-  }
+/** Kicks an adjacent enemy, leaving it stumbling around for a few turns. */
+export const Kick: Ability = {
+  name: 'KICK',
+  sprite: Sprites.KICK_ICON,
+  targetType: TargetType.ENEMY,
+  range: 1.5,
+  cooldown: COOLDOWN,
+  tooltipMessages: [
+    new Message('KICK', Palette.WHITE),
+    new Message(`USE LEG FOR ${DAMAGE} DAMAGE`, Palette.YELLOW),
+    new Message('MAKE FOE PUNCH-DRUNK!', Palette.YELLOW),
+    new Message('RANGE: MELEE', Palette.GREEN),
+    new Message(`DURATION: ${CONFUSED_TURNS} TURNS`, Palette.GREEN),
+    new Message(`COOLDOWN: ${COOLDOWN} TURNS`, Palette.GREEN),
+  ],
 
-  cast(caster: Actor, target: Actor): boolean {
-    if (caster.distanceTo(target) > this.maxRange) {
-      this.game.log('Target out of range.', Palette.LIGHT_GRAY);
-      return false;
+  cast(caster: Player, target: Actor): boolean {
+    caster.attack(target, DAMAGE);
+    if (target.hp > 0) {
+      target.ai = new ConfusedAI(target, CONFUSED_TURNS);
+      caster.game.log(`${target.name} is punch-drunk!`, Palette.GREEN);
     }
-
-    target.ai = new ConfusedEnemy(target);
-    this.game.log(
-      `The eyes of the ${target.name} look vacant, as he stumbles around!`,
-      Palette.GREEN
-    );
-    caster.ap--;
     return true;
-  }
-}
+  },
+};

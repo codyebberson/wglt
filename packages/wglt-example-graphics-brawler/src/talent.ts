@@ -1,31 +1,24 @@
-import { TileMapCell } from 'wglt';
 import type { Ability } from './ability';
-import { Actor } from './actor';
-import { Entity } from './entity';
+import type { Player } from './actors/player';
 
+/** An ability the player knows, with its cooldown. */
 export class Talent {
-  readonly actor: Actor;
+  readonly player: Player;
   readonly ability: Ability;
-  rank: number;
+  /** Turns left until the talent can be used again. */
   cooldown: number;
 
-  constructor(actor: Actor, ability: Ability, rank?: number) {
-    this.actor = actor;
+  constructor(player: Player, ability: Ability) {
+    this.player = player;
     this.ability = ability;
-    this.rank = rank || 1;
     this.cooldown = 0;
   }
 
-  use(target?: Entity | TileMapCell): boolean {
-    if (this.cooldown > 0) {
-      // Ability still on cooldown
-      return false;
+  /** Starts choosing a target, if it is the player's turn and the talent is ready. */
+  use(): void {
+    const game = this.player.game;
+    if (this.cooldown === 0 && game.isPlayerTurn()) {
+      game.startTargeting(this);
     }
-
-    this.actor.cast(this.ability, target, () => {
-      this.cooldown = this.ability.cooldown;
-    });
-
-    return true;
   }
 }

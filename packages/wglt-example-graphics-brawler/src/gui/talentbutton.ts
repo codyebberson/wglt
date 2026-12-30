@@ -1,16 +1,16 @@
-import { Button, Component, GraphicsApp, GUI, Rect } from 'wglt';
-import { Sprites } from '../constants';
+import { Button, type Component, type GraphicsApp, type GUI, Rect } from 'wglt';
+import { BUTTON_SLOT_RECT, Sprites } from '../constants';
+import { drawShadowedCenteredString } from '../draw';
 import { Palette } from '../palette';
-import { Talent } from '../talent';
+import type { Talent } from '../talent';
 
+/** A button that uses a talent, with a cooldown overlay and countdown. */
 export class TalentButton extends Button {
   readonly talent: Talent;
-  readonly shortcut: boolean;
 
-  constructor(rect: Rect, talent: Talent, shortcut?: boolean) {
-    super(rect, talent.ability.sprite);
+  constructor(talent: Talent) {
+    super(new Rect(0, 0, BUTTON_SLOT_RECT.width, BUTTON_SLOT_RECT.height), talent.ability.sprite);
     this.talent = talent;
-    this.shortcut = !!shortcut;
     this.draggable = true;
   }
 
@@ -28,24 +28,23 @@ export class TalentButton extends Button {
   render(gui: GUI<GraphicsApp>): void {
     gui.drawComponent(this, Button);
 
-    const app = gui.context;
     const talent = this.talent;
-    const rect = this.screenRect;
-    const cooldownSprite = Sprites.COOLDOWN;
-
-    if (talent.cooldown > 0 && cooldownSprite) {
-      const percent = 1.0 - talent.cooldown / talent.ability.cooldown;
-      const frame = Math.round(percent * cooldownSprite.frames);
-      const u = cooldownSprite.x + frame * cooldownSprite.width;
-      const v = cooldownSprite.y;
-      const x = (rect.x + (rect.width - cooldownSprite.width) / 2) | 0;
-      const y = (rect.y + (rect.height - cooldownSprite.height) / 2) | 0;
-      app.drawImage(x, y, u, v, cooldownSprite.width, cooldownSprite.height);
-
-      const cx = (rect.x + rect.width / 2) | 0;
-      const cy = (rect.y + rect.height / 2) | 0;
-      app.drawCenteredString(cx + 1, cy - 2, talent.cooldown.toString(), Palette.BLACK);
-      app.drawCenteredString(cx, cy - 3, talent.cooldown.toString(), Palette.WHITE);
+    if (talent.cooldown <= 0) {
+      return;
     }
+
+    // The overlay sprite has one frame per step, from fully covered to uncovered
+    const app = gui.context;
+    const rect = this.screenRect;
+    const sprite = Sprites.COOLDOWN;
+    const progress = 1 - talent.cooldown / talent.ability.cooldown;
+    const frame = Math.min(sprite.frames - 1, Math.floor(progress * sprite.frames));
+    const x = (rect.x + (rect.width - sprite.width) / 2) | 0;
+    const y = (rect.y + (rect.height - sprite.height) / 2) | 0;
+    sprite.draw(app, x, y, false, frame);
+
+    const cx = (rect.x + rect.width / 2) | 0;
+    const cy = (rect.y + rect.height / 2) | 0;
+    drawShadowedCenteredString(app, cx, cy - 3, talent.cooldown.toString(), Palette.WHITE);
   }
 }

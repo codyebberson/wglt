@@ -86,6 +86,7 @@ Examples are standalone packages under `packages/wglt-example-*/`, each with `in
 
 - `wglt-example-graphics-hello-world`: Basic graphics mode usage (also the `create-wglt` template)
 - `wglt-example-graphics-roguelike`: Graphics mode roguelike
+- `wglt-example-graphics-brawler`: Single-screen, wave-based bar brawler (abilities, cooldowns, drag-to-rearrange shortcut bar)
 - `wglt-example-textmode-hello-world`: Basic text mode usage
 - `wglt-example-textmode-roguelike-2022`: Text mode roguelike tutorial implementation
 

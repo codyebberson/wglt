@@ -2,35 +2,31 @@ import { Font, Rect, Sprite } from 'wglt';
 
 export const WIDTH = 960;
 export const HEIGHT = 512;
-export const CENTER_X = Math.floor(WIDTH / 2);
-export const CENTER_Y = Math.floor(HEIGHT / 2);
+export const CENTER_X = WIDTH / 2;
+export const CENTER_Y = HEIGHT / 2;
 export const MAP_WIDTH = 16;
 export const MAP_HEIGHT = 16;
 export const TILE_SIZE = 32;
-export const MAX_ENTITIES = 1024;
+export const SHEET_SIZE = 1024;
+export const MAX_ACTORS = 256;
 
 export const FONT = Font.createMonospaced(0, 0, 8, 8);
 
-export const BLACKOUT = new Rect(0, 32, 16, 16);
+/** A solid white square in the sprite sheet, stretched and tinted to draw filled rectangles. */
+export const WHITE_RECT = new Rect(1008, 0, 16, 16);
+
+/** Sprite sheet sources for the GUI theme. */
+export const DIALOG_RECT = new Rect(0, 432, 48, 48);
+export const BUTTON_SLOT_RECT = new Rect(96, 432, 24, 24);
 
 export const Sprites = {
   // User interface
-  TARGET: new Sprite(0, 48, 16, 16),
   COOLDOWN: new Sprite(0, 704, 16, 16, 24),
-  BAG: new Sprite(192, 16, 16, 16),
-  STAIRS: new Sprite(224, 16, 16, 16, 1),
 
-  // Icons
-  PUNCH_ICON_16x16: new Sprite(0, 672, 16, 16, 1),
-  KICK_ICON_16x16: new Sprite(32, 672, 16, 16, 1),
-  SHADOW_STRIKE_ICON_16x16: new Sprite(384, 672, 16, 16, 1),
-
-  // Abilities
-  CONFUSE_ICON: new Sprite(128, 32, 16, 16, 3),
-  FIREBALL_ANIMATION: new Sprite(128, 32, 16, 16, 3, false),
-  EXPLOSION_ANIMATION: new Sprite(176, 32, 16, 16, 4, false, 4),
-  HEALTH_POTION: new Sprite(128, 16, 16, 16, 1),
-  LIGHTNING_ICON: new Sprite(128, 32, 16, 16, 3),
+  // Ability icons
+  KICK_ICON: new Sprite(32, 672, 16, 16, 1),
+  THROW_ICON: new Sprite(192, 672, 16, 16, 1),
+  SHADOW_STRIKE_ICON: new Sprite(384, 672, 16, 16, 1),
 
   // Actors
   PLAYER: new Sprite(0, 96, 48, 48, 2, true),

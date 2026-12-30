@@ -1,75 +1,59 @@
-import { Agent } from './actors/agent';
-import { Brute } from './actors/brute';
-import { Flamer } from './actors/flamer';
-import { Punk } from './actors/punk';
-import { Shadow } from './actors/shadow';
-import { Slasher } from './actors/slasher';
-import type { Entity } from './entity';
+import { type PointLike, Vec2 } from 'wglt';
+import { Enemy, EnemyTypes } from './actors/enemy';
+import { MAP_HEIGHT, MAP_WIDTH } from './constants';
 import type { Game } from './game';
 import { playStartWaveSong } from './music';
+import { Palette } from './palette';
 
-export function initWave(game: Game, waveIndex: number): void {
-  const state = {
-    x: 0,
-    y: 4,
-  };
+/** Enemy types, in the order they join the waves. */
+const WAVE_ORDER = [
+  EnemyTypes.PUNK,
+  EnemyTypes.FLAMER,
+  EnemyTypes.SLASHER,
+  EnemyTypes.SHADOW,
+  EnemyTypes.AGENT,
+  EnemyTypes.BRUTE,
+];
 
-  function addEntity(entity: Entity): void {
-    game.entities.add(entity);
-    if (state.x === 0) {
-      state.x = 15;
-    } else {
-      state.x = 0;
-      state.y += 2;
+/** Enemies never appear closer than this to the player, in tiles. */
+const MIN_SPAWN_DISTANCE = 4;
+
+/**
+ * Adds a wave of enemies on free tiles around the room.
+ * The first wave is two punks. Each wave adds one more enemy type, in WAVE_ORDER.
+ * After all six types, the cycle repeats with two more of every type.
+ */
+export function startWave(game: Game, waveIndex: number): void {
+  const cycle = Math.floor(waveIndex / WAVE_ORDER.length);
+  const step = waveIndex % WAVE_ORDER.length;
+
+  for (let i = 0; i < WAVE_ORDER.length; i++) {
+    const firstCycleCount = i === 0 ? 2 : step >= i ? 1 : 0;
+    const count = firstCycleCount + 2 * cycle;
+    for (let j = 0; j < count; j++) {
+      const tile = findSpawnTile(game);
+      if (!tile) {
+        // The room is full
+        break;
+      }
+      game.actors.add(new Enemy(game, tile.x, tile.y, WAVE_ORDER[i]));
     }
   }
 
-  const bigCount = Math.floor(waveIndex / 6);
-  const littleCount = waveIndex % 6;
-
-  const punkCount = 2 + 2 * bigCount;
-  const flamerCount = (littleCount >= 1 ? 1 : 0) + 2 * bigCount;
-  const slasherCount = (littleCount >= 2 ? 1 : 0) + 2 * bigCount;
-  const shadowCount = (littleCount >= 3 ? 1 : 0) + 2 * bigCount;
-  const agentCount = (littleCount >= 4 ? 1 : 0) + 2 * bigCount;
-  const bruteCount = (littleCount >= 5 ? 1 : 0) + 2 * bigCount;
-
-  if (punkCount) {
-    for (let i = 0; i < punkCount; i++) {
-      addEntity(new Punk(game, state.x, state.y));
-    }
-  }
-
-  if (flamerCount) {
-    for (let i = 0; i < flamerCount; i++) {
-      addEntity(new Flamer(game, state.x, state.y));
-    }
-  }
-
-  if (slasherCount) {
-    for (let i = 0; i < slasherCount; i++) {
-      addEntity(new Slasher(game, state.x, state.y));
-    }
-  }
-
-  if (shadowCount) {
-    for (let i = 0; i < shadowCount; i++) {
-      addEntity(new Shadow(game, state.x, state.y));
-    }
-  }
-
-  if (agentCount) {
-    for (let i = 0; i < agentCount; i++) {
-      addEntity(new Agent(game, state.x, state.y));
-    }
-  }
-
-  if (bruteCount) {
-    for (let i = 0; i < bruteCount; i++) {
-      addEntity(new Brute(game, state.x, state.y));
-    }
-  }
-
-  game.recomputeFov();
+  game.log(`WAVE ${waveIndex + 1}: FIGHT!`, Palette.RED);
   playStartWaveSong();
+}
+
+/** Returns a random free tile that is not too close to the player. */
+function findSpawnTile(game: Game): PointLike | undefined {
+  const candidates: Vec2[] = [];
+  for (let y = 0; y < MAP_HEIGHT; y++) {
+    for (let x = 0; x < MAP_WIDTH; x++) {
+      const tile = new Vec2(x, y);
+      if (!game.isBlocked(x, y) && game.player.distanceTo(tile) >= MIN_SPAWN_DISTANCE) {
+        candidates.push(tile);
+      }
+    }
+  }
+  return candidates.length > 0 ? candidates[game.rng.nextRange(0, candidates.length)] : undefined;
 }

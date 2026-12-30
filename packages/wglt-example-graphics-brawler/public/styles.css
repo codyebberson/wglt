@@ -14,7 +14,8 @@ canvas {
   width: 100vw;
 }
 
-@media (min-aspect-ratio: 16 / 9) {
+/* Fit the 960x512 canvas: full width, unless the window is wider than 15:8 */
+@media (min-aspect-ratio: 15 / 8) {
   canvas {
     height: 100vh;
     width: auto;

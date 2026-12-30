@@ -2,99 +2,109 @@ import {
   AppState,
   ArrayList,
   type Color,
-  Component,
   computePath,
-  GUI,
   Message,
   MessageLog,
+  type PointLike,
   Rect,
   RNG,
-  Sprite,
-  TileMap,
-  TileMapCell,
+  type TileMap,
+  type TileMapCell,
   TileMapRenderer,
   Vec2,
 } from 'wglt';
-import { type Ability, TargetType } from './ability';
-import { Actor } from './actor';
-import { Fighter } from './actors/fighter';
+import { Kick } from './abilities/kick';
+import { Molotov } from './abilities/molotov';
+import { ShadowStrike } from './abilities/shadowstrike';
+import { TargetType } from './ability';
+import type { Actor } from './actor';
+import { Enemy } from './actors/enemy';
 import { Player } from './actors/player';
-import { Animation } from './animations/animation';
+import type { Animation } from './animations/animation';
 import type { App } from './app';
 import {
   CENTER_X,
   CENTER_Y,
+  HEIGHT,
   MAP_HEIGHT,
   MAP_WIDTH,
-  MAX_ENTITIES,
-  Sprites,
+  MAX_ACTORS,
   TILE_SIZE,
+  WIDTH,
 } from './constants';
-import { Entity } from './entity';
-import { Item } from './item';
+import { drawShadowedCenteredString, fillRect } from './draw';
+import { createMap } from './mapgen';
 import { Palette } from './palette';
 import { playCancelTargetingSound, playStartTargetingSound } from './sounds';
-import { initWave } from './waves';
+import { Talent } from './talent';
+import { startWave } from './waves';
+
+const PLAYER_START = new Vec2(7, 7);
+
+/** Milliseconds before the game over screen accepts input. */
+const GAME_OVER_DELAY = 2000;
 
 export class Game extends AppState<App> {
-  readonly gui: GUI<App>;
   readonly viewport: Rect;
-  readonly animations: Animation[];
-  readonly entities: ArrayList<Entity>;
-  readonly sortIndices: Uint32Array;
-  readonly cursor: Vec2;
   readonly rng: RNG;
+  readonly tileMap: TileMap;
+  readonly tileMapRenderer: TileMapRenderer;
+  /** The player and enemies. The player is always first. */
+  readonly actors: ArrayList<Actor>;
+  readonly player: Player;
+  readonly animations: Animation[];
+  readonly messageLog: MessageLog;
+  /** The tile the player is pointing at, with the mouse or the keyboard while targeting. */
+  readonly cursor: Vec2;
+  private readonly sortIndices: Uint32Array;
   waveIndex: number;
-  turnIndex: number;
-  blocked: boolean;
-  messageLog?: MessageLog;
-  targetAbility?: Ability;
-  targetCallback?: () => void;
-  targetTile?: TileMapCell;
-  path?: TileMapCell[];
-  pathIndex: number;
-  onUpdate?: () => void;
-  tileMap: TileMap;
-  tileMapRenderer: TileMapRenderer;
-  player?: Player;
-  tooltipElement?: Component;
-  score: number = 0;
+  score: number;
   gameOverTime?: number;
+  /** True while a blocking animation plays. The player cannot act until it finishes. */
+  blocked: boolean;
+  private turnIndex: number;
+  private targetTalent?: Talent;
+  private path?: TileMapCell[];
+  private pathIndex: number;
 
-  constructor(app: App, gui: GUI<App>) {
+  constructor(app: App) {
     super(app);
-    this.gui = gui;
+    // Center the map on the screen
     this.viewport = new Rect(
-      -(app.width - MAP_WIDTH * TILE_SIZE) / 2,
-      -(app.height - MAP_HEIGHT * TILE_SIZE) / 2,
-      app.width,
-      app.height
+      -(WIDTH - MAP_WIDTH * TILE_SIZE) / 2,
+      -(HEIGHT - MAP_HEIGHT * TILE_SIZE) / 2,
+      WIDTH,
+      HEIGHT
     );
-    this.animations = [];
-    this.entities = new ArrayList<Entity>();
-    this.sortIndices = new Uint32Array(MAX_ENTITIES);
-    this.waveIndex = 0;
-    this.turnIndex = 0;
-    this.blocked = false;
-    this.cursor = new Vec2(-1, -1);
     this.rng = new RNG();
-    this.pathIndex = 0;
-    this.tileMap = new TileMap(MAP_WIDTH, MAP_HEIGHT, 3, new Rect(0, 0, TILE_SIZE, TILE_SIZE));
+    this.tileMap = createMap(this.rng);
     this.tileMapRenderer = new TileMapRenderer(app, this.tileMap);
+    this.actors = new ArrayList<Actor>();
+    this.animations = [];
+    this.messageLog = new MessageLog(new Rect(1, HEIGHT - 50, 100, 50));
+    this.cursor = new Vec2(-1, -1);
+    this.sortIndices = new Uint32Array(MAX_ACTORS);
+    this.waveIndex = 0;
+    this.score = 0;
+    this.blocked = false;
+    this.turnIndex = 0;
+    this.pathIndex = 0;
+
+    this.player = new Player(this, PLAYER_START.x, PLAYER_START.y);
+    this.actors.add(this.player);
+    for (const ability of [Kick, Molotov, ShadowStrike]) {
+      this.player.talents.add(new Talent(this.player, ability));
+    }
+
+    startWave(this, this.waveIndex);
   }
 
   get tileSize(): Rect {
     return this.tileMap.tileSize;
   }
 
-  isPlayer(entity: Entity): boolean {
-    return entity === this.player;
-  }
-
   log(message: string | Message, color?: Color): void {
-    if (this.messageLog) {
-      this.messageLog.addMessage(message, color);
-    }
+    this.messageLog.addMessage(message, color);
   }
 
   addAnimation(animation: Animation): Animation {
@@ -102,65 +112,42 @@ export class Game extends AppState<App> {
     return animation;
   }
 
+  /** Returns whether the player can act now: it is their turn, and nothing is animating. */
+  isPlayerTurn(): boolean {
+    return (
+      this.player.hp > 0 &&
+      this.actors.get(this.turnIndex) === this.player &&
+      this.player.ap > 0 &&
+      !this.blocked
+    );
+  }
+
   update(): void {
-    if (!this.gui.handleInput()) {
+    if (!this.app.gui.handleInput()) {
       this.updateAnimations();
-      this.updateEntities();
-
-      if (this.getRemainingCount() === 0) {
-        this.waveIndex++;
-        initWave(this, this.waveIndex);
-      }
-
-      if (this.onUpdate) {
-        this.onUpdate();
+      if (this.player.hp > 0) {
+        this.updateActors();
+        if (this.getEnemies().length === 0) {
+          this.waveIndex++;
+          startWave(this, this.waveIndex);
+        }
       }
     }
 
     this.drawTileMap();
+    this.drawActors();
     this.drawTargeting();
-    this.drawEntities();
     this.drawAnimations();
-    this.gui.draw();
+    this.app.gui.draw();
 
     if (this.gameOverTime) {
-      this.app.drawCenteredString(CENTER_X + 2, CENTER_Y + 2, 'GAME OVER', Palette.BLACK, 4.0);
-      this.app.drawCenteredString(CENTER_X + 1, CENTER_Y + 1, 'GAME OVER', Palette.BLACK, 4.0);
-      this.app.drawCenteredString(CENTER_X, CENTER_Y, 'GAME OVER', Palette.RED, 4.0);
-
-      const duration = Date.now() - this.gameOverTime;
-      if (duration > 2000) {
-        this.app.drawCenteredString(
-          CENTER_X + 1,
-          CENTER_Y + 81,
-          'PRESS ANY KEY TO CONTINUE',
-          Palette.BLACK,
-          2.0
-        );
-        this.app.drawCenteredString(
-          CENTER_X,
-          CENTER_Y + 80,
-          'PRESS ANY KEY TO CONTINUE',
-          Palette.YELLOW,
-          2.0
-        );
-
-        if (this.app.keyboard.isEnterKeyPressed() || this.app.mouse.isClicked()) {
-          this.app.game = undefined;
-          this.app.gui.removeAllChildren();
-          this.app.showMainMenu();
-        }
-      }
+      this.updateGameOver(this.gameOverTime);
     }
   }
 
   private updateAnimations(): void {
-    // Reset blocked
     this.blocked = false;
-
-    // Update animations
-    for (let i = 0; i < this.animations.length; i++) {
-      const animation = this.animations[i];
+    for (const animation of this.animations) {
       animation.update();
       if (animation.blocking) {
         this.blocked = true;
@@ -169,218 +156,82 @@ export class Game extends AppState<App> {
 
     // Remove completed animations
     for (let i = this.animations.length - 1; i >= 0; i--) {
-      if (this.animations[i].isDone()) {
-        this.animations[i].callback?.();
+      const animation = this.animations[i];
+      if (animation.isDone()) {
         this.animations.splice(i, 1);
+        animation.callback?.();
       }
     }
   }
 
-  private updateEntities(): void {
-    if (this.player && this.player.hp <= 0) {
-      // Player is dead.  Do nothing.
-      return;
-    }
-
-    // If not blocked on any animations,
-    // then try to do enemy AI
-    // const startTurnIndex = this.turnIndex;
-    let turnCount = 0;
-    while (true) {
-      if (this.entities.length === 0) {
-        // No entities
+  /** Runs turns in order until it is the player's turn. */
+  private updateActors(): void {
+    // Each actor gets at most two chances per frame, to avoid an infinite loop
+    for (let turnCount = 0; turnCount <= this.actors.length * 2; turnCount++) {
+      if (this.player.hp <= 0) {
         break;
       }
-
-      if (this.turnIndex >= this.entities.length) {
-        // Turn index out of range.  Entities list must have changed.
-        // Restart back to first entity.
+      if (this.turnIndex >= this.actors.length) {
+        // The actors list changed. Restart at the first actor.
         this.turnIndex = 0;
       }
 
-      if (turnCount > this.entities.length * 2) {
-        // Looped back to original entity
-        // In that case, quit to next frame to avoid infinite loops
-        break;
-      }
-
-      const currEntity = this.entities.get(this.turnIndex);
-      if (currEntity instanceof Actor) {
-        if (currEntity.ap > 0) {
-          if (currEntity === this.player) {
-            if (!this.blocked) {
-              this.handlePlayerInput();
-            }
+      const actor = this.actors.get(this.turnIndex);
+      if (actor.ap > 0) {
+        if (actor === this.player) {
+          if (!this.blocked) {
+            this.handlePlayerInput();
+          }
+          if (this.player.ap > 0) {
+            // Wait for the player
             break;
           }
-          this.doAi(currEntity);
+        } else {
+          actor.ai?.doAi();
+          actor.ap = 0;
         }
-        if (currEntity.ap <= 0) {
-          // Turn is over
-          currEntity.ap = 0;
-          this.nextTurn();
-        }
-      } else {
+      }
+
+      if (actor.ap <= 0) {
         this.nextTurn();
       }
-
-      turnCount++;
     }
   }
 
-  private drawTileMap(): void {
-    const x = this.viewport.x | 0;
-    const y = this.viewport.y | 0;
-    const animFrame = ((Sprite.globalAnimIndex / 30) | 0) % 2;
-    this.tileMapRenderer.draw(x, y, this.viewport.width, this.viewport.height, animFrame);
-  }
-
-  private drawTargeting(): void {
-    if (this.isTargeting()) {
-      const x = this.cursor.x * this.tileMap.tileSize.width - this.viewport.x;
-      const y = this.cursor.y * this.tileMap.tileSize.height - this.viewport.y;
-      Sprites.TARGET.draw(this.app, x, y);
-    }
-  }
-
-  private drawEntities(): void {
-    const n = this.entities.length;
-    const sortView = this.sortIndices.subarray(0, n);
-    for (let i = 0; i < this.entities.length; i++) {
-      sortView[i] = i;
-    }
-
-    sortView.sort((a, b) => {
-      const entityA = this.entities.get(a);
-      const entityB = this.entities.get(b);
-      return entityA.y - entityB.y;
-    });
-
-    for (let i = 0; i < n; i++) {
-      const entity = this.entities.get(sortView[i]);
-      entity.draw();
-    }
-  }
-
-  private drawAnimations(): void {
-    let blockingCount = 0;
-    for (let i = 0; i < this.animations.length; i++) {
-      const animation = this.animations[i];
-      if (blockingCount === 0 || !animation.blocking) {
-        animation.draw(this);
-      }
-      if (animation.blocking) {
-        blockingCount++;
-      }
-    }
-  }
-
-  isTargeting(): boolean {
-    return !!this.targetAbility;
-  }
-
-  startTargeting(ability: Ability, callback?: () => void): void {
-    this.targetAbility = ability;
-    this.targetCallback = callback;
-    if (this.player) {
-      this.cursor.x = this.player.x;
-      this.cursor.y = this.player.y;
-    }
-    playStartTargetingSound();
-  }
-
-  private endTargeting(): void {
-    if (this.player && this.targetAbility) {
-      const targetType = this.targetAbility.targetType;
-      let target = null;
-      if (targetType === TargetType.ENTITY) {
-        target = this.getActorAt(this.cursor.x, this.cursor.y);
-      } else if (targetType === TargetType.TILE) {
-        target = this.tileMap.getCell(this.cursor.x, this.cursor.y);
-      }
-      if (target) {
-        if (this.targetAbility.cast(this.player, target)) {
-          if (this.targetCallback) {
-            this.targetCallback();
-          }
-        }
-      }
-    }
-    this.cancelTargeting();
-  }
-
-  cancelTargeting(): void {
-    this.targetAbility = undefined;
-    this.targetCallback = undefined;
+  private nextTurn(): void {
+    this.turnIndex = (this.turnIndex + 1) % this.actors.length;
+    this.actors.get(this.turnIndex).startTurn();
   }
 
   private handlePlayerInput(): void {
-    if (!this.player || this.blocked) {
-      return;
-    }
-
-    if (this.player.ai) {
-      this.player.ai.doAi();
-      this.player.ap = 0;
-      return;
-    }
-
     const mouse = this.app.mouse;
+    const keyboard = this.app.keyboard;
     if (mouse.buttons.get(0).down || mouse.dx !== 0 || mouse.dy !== 0) {
-      this.cursor.x = ((this.viewport.x + mouse.x) / this.tileMap.tileSize.width) | 0;
-      this.cursor.y = ((this.viewport.y + mouse.y) / this.tileMap.tileSize.height) | 0;
+      this.cursor.x = Math.floor((this.viewport.x + mouse.x) / TILE_SIZE);
+      this.cursor.y = Math.floor((this.viewport.y + mouse.y) / TILE_SIZE);
     }
 
-    const moveKey = this.app.keyboard.getMovementKey();
+    const moveKey = keyboard.getMovementKey();
 
-    if (this.isTargeting()) {
-      if (this.app.keyboard.isEnterKeyPressed() || this.app.mouse.isClicked()) {
-        this.endTargeting();
-      }
-      if (this.app.keyboard.isEscapeKeyPressed()) {
+    if (this.targetTalent) {
+      if (keyboard.isEnterKeyPressed() || mouse.isClicked()) {
+        this.endTargeting(this.targetTalent);
+      } else if (keyboard.isEscapeKeyPressed()) {
         this.cancelTargeting();
         playCancelTargetingSound();
-      }
-      if (moveKey) {
-        this.cursor.x += moveKey.x;
-        this.cursor.y += moveKey.y;
+      } else if (moveKey) {
+        this.cursor.x = Math.max(0, Math.min(MAP_WIDTH - 1, this.cursor.x + moveKey.x));
+        this.cursor.y = Math.max(0, Math.min(MAP_HEIGHT - 1, this.cursor.y + moveKey.y));
       }
       return;
     }
 
     if (mouse.isClicked()) {
-      const tx = ((this.viewport.x + mouse.x) / this.tileMap.tileSize.width) | 0;
-      const ty = ((this.viewport.y + mouse.y) / this.tileMap.tileSize.height) | 0;
-      if (this.player.x === tx && this.player.y === ty) {
-        this.player.ap = 0;
-        return;
-      }
-      const target = this.tileMap.getCell(tx, ty);
-      if (target && target !== this.targetTile) {
-        this.targetTile = target;
-        this.path = computePath(this.tileMap, this.player, this.targetTile, 100);
-        this.pathIndex = 0;
-      }
+      this.startAutoWalk(this.cursor);
     }
 
-    let nextStep = null;
     if (this.path) {
-      nextStep = this.path[this.pathIndex];
-      while (nextStep && nextStep.x === this.player.x && nextStep.y === this.player.y) {
-        this.pathIndex++;
-        nextStep = this.pathIndex < this.path.length ? this.path[this.pathIndex] : null;
-      }
-      if (!nextStep) {
-        this.stopAutoWalk();
-      }
-    }
-
-    if (nextStep) {
-      const dx = nextStep.x - this.player.x;
-      const dy = nextStep.y - this.player.y;
-      if (!this.tryMoveOrAttack(dx, dy)) {
-        this.stopAutoWalk();
-      }
+      this.continueAutoWalk(this.path);
       return;
     }
 
@@ -390,199 +241,202 @@ export class Game extends AppState<App> {
   }
 
   /**
-   * Tries to move or attack in the specified direction.
-   * Returns true on success (the player moved or attacked).
-   * Returns false on failure (unable to move or attack).
-   * @param dx The x direction to move.
-   * @param dy The y direction to move.
-   * @returns True if the player moved or attacked, false otherwise.
+   * Moves the player, or attacks an enemy in the way.
+   * Moving by 0, 0 waits a turn.
+   * @returns True if the player moved, attacked, or waited.
    */
-  tryMoveOrAttack(dx: number, dy: number): boolean {
+  private tryMoveOrAttack(dx: number, dy: number): boolean {
     const player = this.player;
-    if (!player) {
-      return false;
-    }
-
     if (dx === 0 && dy === 0) {
       player.ap = 0;
-      return false;
+      return true;
     }
 
-    const destX = player.x + dx;
-    const destY = player.y + dy;
-
-    // Check for blocking actors
-    // If there is a blocking actor, either bump or stop
-    for (let i = 0; i < this.entities.length; i++) {
-      const other = this.entities.get(i);
-      if (other.blocks && player !== other && other.x === destX && other.y === destY) {
-        if (this.path) {
-          // Autowalking...
-          if (this.pathIndex === 1) {
-            // If this is the first stop, go ahead and bump
-            this.stopAutoWalk();
-            return other.onBump(player);
-          }
-          // Otherwise stop and make player confirm
-          this.stopAutoWalk();
-          return true;
-        }
-
-        // Otherwise, this is keyboard input, so go ahead and bump
-        return other.onBump(player);
+    const enemy = this.getEnemyAt(player.x + dx, player.y + dy);
+    if (enemy) {
+      if (this.path && this.pathIndex > 1) {
+        // Walked into an enemy partway along a path: stop, and let the player decide
+        this.stopAutoWalk();
+        return false;
       }
-    }
-
-    // Check for items
-    // There may be multiple items on a tile
-    // If there are items, pick them up
-    for (let i = this.entities.length - 1; i >= 0; i--) {
-      const other = this.entities.get(i);
-      if (other instanceof Item && !other.blocks && other.x === destX && other.y === destY) {
-        player.pickup(other);
-      }
+      player.attack(enemy);
+      return true;
     }
 
     return player.move(dx, dy);
   }
 
-  private doAi(entity: Actor): void {
-    if (!entity.ai) {
-      // No AI - do nothing
-      entity.ap = 0;
+  private startAutoWalk(target: PointLike): void {
+    if (target.x === this.player.x && target.y === this.player.y) {
+      // Clicked on the player: wait a turn
+      this.player.ap = 0;
+      return;
+    }
+    const cell = this.tileMap.getCell(target.x, target.y);
+    if (cell) {
+      this.path = computePath(this.tileMap, this.player, cell, 100);
+      this.pathIndex = 0;
+    }
+  }
+
+  private continueAutoWalk(path: TileMapCell[]): void {
+    const player = this.player;
+    while (
+      this.pathIndex < path.length &&
+      path[this.pathIndex].x === player.x &&
+      path[this.pathIndex].y === player.y
+    ) {
+      this.pathIndex++;
+    }
+
+    const nextStep = path[this.pathIndex];
+    if (!nextStep || !this.tryMoveOrAttack(nextStep.x - player.x, nextStep.y - player.y)) {
+      this.stopAutoWalk();
+    }
+  }
+
+  private stopAutoWalk(): void {
+    this.path = undefined;
+  }
+
+  startTargeting(talent: Talent): void {
+    this.targetTalent = talent;
+    this.cursor.x = this.player.x;
+    this.cursor.y = this.player.y;
+    this.stopAutoWalk();
+    playStartTargetingSound();
+  }
+
+  private endTargeting(talent: Talent): void {
+    const ability = talent.ability;
+    const target =
+      ability.targetType === TargetType.ENEMY
+        ? this.getEnemyAt(this.cursor.x, this.cursor.y)
+        : this.tileMap.getCell(this.cursor.x, this.cursor.y);
+
+    if (!target) {
+      this.log(ability.targetType === TargetType.ENEMY ? 'Choose an enemy.' : 'Choose a tile.');
       return;
     }
 
-    if (entity.visibleDuration > 0 || entity.ai.alwaysActive) {
-      entity.ai.doAi();
+    if (this.player.distanceTo(target) > ability.range) {
+      this.log('Target out of range.', Palette.LIGHT_GRAY);
+      return;
     }
 
-    entity.ap = 0;
-  }
-
-  private nextTurn(): void {
-    if (this.turnIndex < this.entities.length) {
-      const currEntity = this.entities.get(this.turnIndex);
-      currEntity.endTurn();
-
-      if (this.player === currEntity) {
-        this.recomputeFov();
-      }
-    }
-
-    this.turnIndex++;
-    if (this.turnIndex >= this.entities.length) {
-      this.turnIndex = 0;
-    }
-
-    if (this.turnIndex >= 0 && this.turnIndex < this.entities.length) {
-      const nextEntity = this.entities.get(this.turnIndex);
-      nextEntity.startTurn();
+    if (ability.cast(this.player, target)) {
+      talent.cooldown = ability.cooldown;
+      this.cancelTargeting();
     }
   }
 
-  stopAutoWalk(): void {
-    this.path = undefined;
-    this.targetTile = undefined;
+  private cancelTargeting(): void {
+    this.targetTalent = undefined;
   }
 
   isBlocked(x: number, y: number): boolean {
-    if (this.tileMap.isBlocked(x, y)) {
-      return true;
-    }
-    for (let i = 0; i < this.entities.length; i++) {
-      const other = this.entities.get(i);
-      if (other.blocks && other.x === x && other.y === y) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  getEntityAt(x: number, y: number): Entity | undefined {
-    for (let i = 0; i < this.entities.length; i++) {
-      const entity = this.entities.get(i);
-      if (entity.x === x && entity.y === y) {
-        return entity;
-      }
-    }
-    return undefined;
+    return this.tileMap.isBlocked(x, y) || !!this.getActorAt(x, y);
   }
 
   getActorAt(x: number, y: number): Actor | undefined {
-    for (let i = 0; i < this.entities.length; i++) {
-      const other = this.entities.get(i);
-      if (other instanceof Actor && other.x === x && other.y === y) {
-        return other;
+    for (let i = 0; i < this.actors.length; i++) {
+      const actor = this.actors.get(i);
+      if (actor.x === x && actor.y === y) {
+        return actor;
       }
     }
     return undefined;
   }
 
-  getClosestMonster(x: number, y: number, range: number): Actor | undefined {
-    let minDist = range + 1;
-    let result: Actor | undefined;
-    for (let i = 0; i < this.entities.length; i++) {
-      const entity = this.entities.get(i);
-      if (entity instanceof Actor && entity !== this.player) {
-        const dist = entity.distance(x, y);
-        if (dist < minDist) {
-          minDist = dist;
-          result = entity;
-        }
+  getEnemyAt(x: number, y: number): Enemy | undefined {
+    const actor = this.getActorAt(x, y);
+    return actor instanceof Enemy ? actor : undefined;
+  }
+
+  getEnemies(): Enemy[] {
+    const result: Enemy[] = [];
+    for (let i = 0; i < this.actors.length; i++) {
+      const actor = this.actors.get(i);
+      if (actor instanceof Enemy) {
+        result.push(actor);
       }
     }
     return result;
   }
 
-  recomputeFov(): void {
-    if (!this.player) {
-      // FOV requires a player and a tile map
+  private drawTileMap(): void {
+    const x = this.viewport.x | 0;
+    const y = this.viewport.y | 0;
+    this.tileMapRenderer.draw(x, y, this.viewport.width, this.viewport.height);
+  }
+
+  /** Draws actors from top to bottom, so that lower actors overlap the ones behind them. */
+  private drawActors(): void {
+    const n = this.actors.length;
+    const sortView = this.sortIndices.subarray(0, n);
+    for (let i = 0; i < n; i++) {
+      sortView[i] = i;
+    }
+    sortView.sort((a, b) => this.actors.get(a).y - this.actors.get(b).y);
+    for (let i = 0; i < n; i++) {
+      this.actors.get(sortView[i]).draw();
+    }
+  }
+
+  /** Draws corner brackets around the cursor: yellow when in range, red when not. */
+  private drawTargeting(): void {
+    if (!this.targetTalent) {
       return;
     }
+    const inRange = this.player.distanceTo(this.cursor) <= this.targetTalent.ability.range;
+    const color = inRange ? Palette.YELLOW : Palette.RED;
+    const x = this.cursor.x * TILE_SIZE - this.viewport.x;
+    const y = this.cursor.y * TILE_SIZE - this.viewport.y;
+    const far = TILE_SIZE - 2;
+    for (const [cx, cy] of [
+      [x, y],
+      [x + far, y],
+      [x, y + far],
+      [x + far, y + far],
+    ]) {
+      const hx = cx === x ? cx : cx - 6;
+      const vy = cy === y ? cy : cy - 6;
+      fillRect(this.app, hx, cy, 8, 2, color);
+      fillRect(this.app, cx, vy, 2, 8, color);
+    }
+  }
 
-    this.tileMap.computeFov(this.player.x, this.player.y, Number.MAX_VALUE);
-    this.tileMap.updateExplored();
-    this.tileMap.dirty = true;
-
-    // Determine which entities are visible
-    for (let i = 0; i < this.entities.length; i++) {
-      const entity = this.entities.get(i);
-      if (entity === this.player) {
-        continue;
+  private drawAnimations(): void {
+    // Draw non-blocking animations, and only the first blocking animation
+    let blockingCount = 0;
+    for (const animation of this.animations) {
+      if (blockingCount === 0 || !animation.blocking) {
+        animation.draw(this);
       }
-      if (!(entity instanceof Actor)) {
-        continue;
-      }
-      if (this.tileMap.isVisible(entity.x, entity.y)) {
-        if (!entity.seen) {
-          // Spotted a new entity, stop auto walking
-          entity.seen = true;
-          this.player.addFloatingText('!', Palette.WHITE);
-          this.stopAutoWalk();
-        }
-        entity.visibleDuration++;
-      } else {
-        entity.visibleDuration = -1;
+      if (animation.blocking) {
+        blockingCount++;
       }
     }
   }
 
-  getRemainingCount(): number {
-    let remainingCount = 0;
+  private updateGameOver(gameOverTime: number): void {
+    const app = this.app;
+    drawShadowedCenteredString(app, CENTER_X, CENTER_Y, 'GAME OVER', Palette.RED, Palette.BLACK, 4);
 
-    for (let i = 0; i < this.entities.length; i++) {
-      const entity = this.entities.get(i);
-      if (entity === this.player || !(entity instanceof Fighter)) {
-        continue;
+    if (Date.now() - gameOverTime > GAME_OVER_DELAY) {
+      const str = 'PRESS ENTER OR CLICK TO CONTINUE';
+      drawShadowedCenteredString(
+        app,
+        CENTER_X,
+        CENTER_Y + 80,
+        str,
+        Palette.YELLOW,
+        Palette.BLACK,
+        2
+      );
+      if (app.keyboard.isEnterKeyPressed() || app.mouse.isClicked()) {
+        app.showTitleScreen();
       }
-      const actor = entity as Fighter;
-      if (actor.hp <= 0 || actor.visibleDuration < 0) {
-        continue;
-      }
-      remainingCount++;
     }
-
-    return remainingCount;
   }
 }

@@ -1,89 +1,49 @@
-import { Message, Sprite, Vec2 } from 'wglt';
+import { Message, type PointLike, Vec2 } from 'wglt';
 import { type Ability, TargetType } from '../ability';
-import { Actor } from '../actor';
-import { ProjectileAnimation } from '../animations/projectileanimation';
+import type { Player } from '../actors/player';
+import { ExplosionAnimation } from '../animations/explosion';
+import { ProjectileAnimation } from '../animations/projectile';
 import { Sprites, TILE_SIZE } from '../constants';
-import type { Game } from '../game';
 import { Palette } from '../palette';
 
-const FIREBALL_RANGE = 10;
-const FIREBALL_RADIUS = 3;
-const FIREBALL_DAMAGE = 12;
+const RANGE = 10;
+const RADIUS = 3;
+const DAMAGE = 12;
+const COOLDOWN = 20;
 
-export class FireballAbility implements Ability {
-  readonly game: Game;
-  name: string;
-  sprite: Sprite;
-  targetType: TargetType;
-  cooldown: number;
-  tooltipMessages: Message[];
-  minRange = 1;
-  maxRange = 25;
+/** Throws a flaming bottle at a tile, burning every enemy near where it lands. */
+export const Molotov: Ability = {
+  name: 'MOLOTOV',
+  sprite: Sprites.THROW_ICON,
+  targetType: TargetType.TILE,
+  range: RANGE,
+  cooldown: COOLDOWN,
+  tooltipMessages: [
+    new Message('MOLOTOV', Palette.WHITE),
+    new Message('THROW A FLAMING BOTTLE', Palette.YELLOW),
+    new Message(`BURNS FOES WITHIN ${RADIUS} TILES`, Palette.YELLOW),
+    new Message(`FOR ${DAMAGE} DAMAGE`, Palette.YELLOW),
+    new Message(`RANGE: ${RANGE} TILES`, Palette.GREEN),
+    new Message(`COOLDOWN: ${COOLDOWN} TURNS`, Palette.GREEN),
+  ],
 
-  constructor(game: Game) {
-    this.game = game;
-    this.name = 'MOLOTOV';
-    this.sprite = Sprites.PUNCH_ICON_16x16;
-    this.targetType = TargetType.TILE;
-    this.cooldown = 20;
-    this.tooltipMessages = [
-      new Message('Fireball', Palette.WHITE),
-      new Message('2% of base mana', Palette.WHITE),
-      new Message('2 turn cast', Palette.WHITE),
-      new Message('Throws a fiery ball causing 10 damage', Palette.YELLOW),
-      new Message('to all enemies within 3 tiles.', Palette.YELLOW),
-    ];
-  }
+  cast(caster: Player, target: PointLike): boolean {
+    const game = caster.game;
+    const half = TILE_SIZE / 2;
+    const from = new Vec2(caster.pixelX + half, caster.pixelY + half);
+    const to = new Vec2(target.x * TILE_SIZE + half, target.y * TILE_SIZE + half);
 
-  cast(caster: Actor, target: Actor): boolean {
-    const distance = caster.distanceTo(target);
-    if (distance > FIREBALL_RANGE) {
-      this.game.log('Target out of range.', Palette.LIGHT_GRAY);
-      return false;
-    }
-
-    const speed = 8;
-    const count = distance * (TILE_SIZE / speed);
-    const dx = (target.x * TILE_SIZE - caster.pixelX) / count;
-    const dy = (target.y * TILE_SIZE - caster.pixelY) / count;
-
-    this.game
-      .addAnimation(
-        new ProjectileAnimation(
-          Sprites.FIREBALL_ANIMATION,
-          new Vec2(caster.pixelX, caster.pixelY),
-          new Vec2(dx, dy),
-          count
-        )
-      )
-      .onDone(() =>
-        this.game.addAnimation(
-          new ProjectileAnimation(
-            Sprites.EXPLOSION_ANIMATION,
-            new Vec2(target.x * TILE_SIZE, target.y * TILE_SIZE),
-            new Vec2(0, 0),
-            32
-          )
-        )
-      );
-
-    this.game.log(
-      `The fireball explodes, burning everything within ${FIREBALL_RADIUS} tiles!`,
-      Palette.ORANGE
-    );
-
-    for (let i = this.game.entities.length - 1; i >= 0; i--) {
-      const entity = this.game.entities.get(i);
-      if (entity instanceof Actor && entity.distanceTo(target) <= FIREBALL_RADIUS) {
-        this.game.log(
-          `The ${entity.name} gets burned for ${FIREBALL_DAMAGE} hit points.`,
-          Palette.ORANGE
-        );
-        entity.takeDamage(caster, FIREBALL_DAMAGE);
+    // The turn ends when the bottle lands
+    game.addAnimation(new ProjectileAnimation(from, to)).onDone(() => {
+      game.addAnimation(new ExplosionAnimation(to, (RADIUS + 0.5) * TILE_SIZE));
+      game.log('The molotov explodes!', Palette.ORANGE);
+      for (const enemy of game.getEnemies()) {
+        if (enemy.distanceTo(target) <= RADIUS) {
+          enemy.takeDamage(DAMAGE);
+        }
       }
-    }
-
-    caster.ap--;
+      caster.ap--;
+    });
     return true;
-  }
-}
+  },
+};

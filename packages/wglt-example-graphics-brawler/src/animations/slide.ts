@@ -1,14 +1,14 @@
-import { Entity } from '../entity';
+import type { Actor } from '../actor';
 import { Animation } from './animation';
 
 export class SlideAnimation extends Animation {
-  readonly entity: Entity;
+  readonly actor: Actor;
   readonly dx: number;
   readonly dy: number;
 
-  constructor(entity: Entity, dx: number, dy: number, count: number) {
+  constructor(actor: Actor, dx: number, dy: number, count: number) {
     super(count, true);
-    this.entity = entity;
+    this.actor = actor;
     this.dx = dx;
     this.dy = dy;
   }
@@ -16,12 +16,12 @@ export class SlideAnimation extends Animation {
   update(): void {
     this.countdown--;
     if (this.countdown >= 0) {
-      this.entity.offset.x += this.dx;
-      this.entity.offset.y += this.dy;
+      this.actor.offset.x += this.dx;
+      this.actor.offset.y += this.dy;
     }
     if (this.countdown === 0) {
-      this.entity.offset.x = 0;
-      this.entity.offset.y = 0;
+      this.actor.offset.x = 0;
+      this.actor.offset.y = 0;
     }
   }
 }

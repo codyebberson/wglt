@@ -1,25 +1,28 @@
-import { Actor } from '../actor';
+import type { Actor } from '../actor';
 import { AI } from './ai';
 
-export class ConfusedEnemy extends AI {
-  numTurns: number;
-  oldAi?: AI;
+/** Stumbles in random directions for a number of turns, then restores the previous AI. */
+export class ConfusedAI extends AI {
+  readonly previous?: AI;
+  turnsLeft: number;
 
-  constructor(actor: Actor) {
+  constructor(actor: Actor, turns: number) {
     super(actor);
-    this.numTurns = 10;
-    this.oldAi = actor.ai;
+    // If already confused, restart the count but keep the original AI
+    this.previous = actor.ai instanceof ConfusedAI ? actor.ai.previous : actor.ai;
+    this.turnsLeft = turns;
   }
 
   doAi(): void {
-    if (this.numTurns > 0) {
-      // Still confused...
-      // Move in a random direction, and decrease the number of turns confused
+    if (this.turnsLeft > 0) {
       const rng = this.actor.game.rng;
       this.actor.move(rng.nextRange(-1, 2), rng.nextRange(-1, 2));
-      this.numTurns--;
-    } else {
-      this.actor.ai = this.oldAi;
+      this.turnsLeft--;
+      return;
     }
+
+    // Recovered: act normally this turn
+    this.actor.ai = this.previous;
+    this.previous?.doAi();
   }
 }
