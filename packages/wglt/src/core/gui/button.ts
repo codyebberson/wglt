@@ -37,6 +37,8 @@ export class Button extends Container {
   tooltip?: Component;
   /** Whether this button can be dragged. */
   draggable?: boolean;
+  /** Optional short text drawn in the bottom-right corner, such as a stack count. */
+  badge?: string;
 
   /**
    * Creates a new Button.

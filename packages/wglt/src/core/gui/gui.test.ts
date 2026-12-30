@@ -9,7 +9,7 @@ import { Sprite } from '../sprite.ts';
 import { Vec2 } from '../vec2.ts';
 import { Button } from './button.ts';
 import { ButtonSlot } from './buttonslot.ts';
-import type { Component } from './component.ts';
+import { Component } from './component.ts';
 import { Container } from './container.ts';
 import { GUI } from './gui.ts';
 
@@ -213,4 +213,153 @@ test('A button being dragged is drawn once, on top', (): void => {
 
   h.gui.draw();
   assert.deepEqual(drawn, [button]);
+});
+
+/** A button for a kind of item, such as a helmet or a potion. */
+class ItemButton extends Button {
+  readonly kind: string;
+
+  constructor(kind: string) {
+    super(new Rect(0, 0, 24, 24), new Sprite(0, 0, 16, 16));
+    this.kind = kind;
+    this.draggable = true;
+  }
+}
+
+/** A bag slot that holds any item. */
+class BagSlot extends ButtonSlot {
+  canAccept(button: Button): boolean {
+    return button instanceof ItemButton;
+  }
+}
+
+/** An equipment slot that holds only one kind of item. */
+class EquipmentSlot extends ButtonSlot {
+  readonly kind: string;
+
+  constructor(rect: Rect, kind: string) {
+    super(rect);
+    this.kind = kind;
+  }
+
+  canAccept(button: Button): boolean {
+    return button instanceof ItemButton && button.kind === this.kind;
+  }
+}
+
+test('A slot that accepts a button moves it in when empty', (): void => {
+  const h = new Harness();
+  const from = new BagSlot(new Rect(10, 10, 24, 24));
+  const to = new BagSlot(new Rect(100, 10, 24, 24));
+  const potion = new ItemButton('potion');
+  from.addChild(potion);
+  h.gui.addChild(from);
+  h.gui.addChild(to);
+
+  h.drag(15, 15, 110, 20);
+
+  assert.equal(to.button, potion);
+  assert.equal(from.button, undefined);
+  assert.deepEqual([potion.rect.x, potion.rect.y], [0, 0]);
+});
+
+test('Dropping a button on a filled slot swaps the two buttons', (): void => {
+  const h = new Harness();
+  const a = new BagSlot(new Rect(10, 10, 24, 24));
+  const b = new BagSlot(new Rect(100, 10, 24, 24));
+  const potion = new ItemButton('potion');
+  const helmet = new ItemButton('helmet');
+  a.addChild(potion);
+  b.addChild(helmet);
+  h.gui.addChild(a);
+  h.gui.addChild(b);
+
+  h.drag(15, 15, 110, 20);
+
+  assert.equal(a.button, helmet);
+  assert.equal(b.button, potion);
+  assert.deepEqual([helmet.rect.x, helmet.rect.y, potion.rect.x, potion.rect.y], [0, 0, 0, 0]);
+  assert.equal(a.children.length, 1);
+  assert.equal(b.children.length, 1);
+});
+
+test('A slot rejects a button that canAccept refuses', (): void => {
+  const h = new Harness();
+  const bag = new BagSlot(new Rect(10, 10, 24, 24));
+  const head = new EquipmentSlot(new Rect(100, 10, 24, 24), 'helmet');
+  const potion = new ItemButton('potion');
+  bag.addChild(potion);
+  h.gui.addChild(bag);
+  h.gui.addChild(head);
+
+  h.drag(15, 15, 110, 20);
+
+  assert.equal(bag.button, potion);
+  assert.equal(head.button, undefined);
+});
+
+test('A swap is rejected if the other button cannot go back to the first slot', (): void => {
+  const h = new Harness();
+  const head = new EquipmentSlot(new Rect(10, 10, 24, 24), 'helmet');
+  const bag = new BagSlot(new Rect(100, 10, 24, 24));
+  const helmet = new ItemButton('helmet');
+  const potion = new ItemButton('potion');
+  head.addChild(helmet);
+  bag.addChild(potion);
+  h.gui.addChild(head);
+  h.gui.addChild(bag);
+
+  // The bag would take the helmet, but the potion cannot go in the head slot
+  h.drag(15, 15, 110, 20);
+
+  assert.equal(head.button, helmet);
+  assert.equal(bag.button, potion);
+  assert.deepEqual([helmet.rect.x, helmet.rect.y], [0, 0]);
+});
+
+test('A button dropped back on its own slot returns to the slot origin', (): void => {
+  const h = new Harness();
+  const slot = new BagSlot(new Rect(10, 10, 24, 24));
+  const potion = new ItemButton('potion');
+  slot.addChild(potion);
+  h.gui.addChild(slot);
+
+  h.press(12, 12);
+  h.moveTo(60, 60);
+  h.moveTo(20, 20);
+  h.release();
+
+  assert.equal(slot.button, potion);
+  assert.deepEqual([potion.rect.x, potion.rect.y], [0, 0]);
+});
+
+test('A container without its own renderer draws its children without an error', (t): void => {
+  const h = new Harness();
+  class Toolbar extends Container {}
+  const toolbar = new Toolbar(new Rect(0, 0, 100, 24));
+  const button = makeButton();
+  toolbar.addChild(button);
+  h.gui.addChild(toolbar);
+
+  const drawn: Component[] = [];
+  h.gui.renderers.set(Button, { render: (_gui, b): void => void drawn.push(b) });
+  const error = t.mock.method(console, 'error', (): void => undefined);
+
+  h.gui.draw();
+
+  assert.deepEqual(drawn, [button]);
+  assert.equal(error.mock.callCount(), 0);
+});
+
+test('A component with no renderer logs its own class name once', (t): void => {
+  const h = new Harness();
+  class Gauge extends Component {}
+  h.gui.addChild(new Gauge(new Rect(0, 0, 10, 10)));
+  h.gui.addChild(new Gauge(new Rect(20, 0, 10, 10)));
+  const error = t.mock.method(console, 'error', (): void => undefined);
+
+  h.gui.draw();
+
+  assert.equal(error.mock.callCount(), 1);
+  assert.equal(error.mock.calls[0].arguments[0], 'No renderer for component: Gauge');
 });

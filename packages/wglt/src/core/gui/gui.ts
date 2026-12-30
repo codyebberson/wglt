@@ -98,12 +98,15 @@ export class GUI<TContext extends BaseApp = BaseApp> extends Container {
     }
 
     // Renderer not found
-    if (!this.rendererWarnings.has(componentClass.name)) {
-      console.error(`No renderer for component: ${componentClass.name}`);
-      this.rendererWarnings.add(componentClass.name);
-    }
     if (component instanceof Container) {
+      // Containers without a renderer of their own, such as a toolbar, just draw their children
       this.drawChildren(component);
+      return;
+    }
+    const name = component.constructor.name;
+    if (!this.rendererWarnings.has(name)) {
+      console.error(`No renderer for component: ${name}`);
+      this.rendererWarnings.add(name);
     }
   }
 

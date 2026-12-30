@@ -9,6 +9,7 @@ export * from './core/fov.ts';
 export * from './core/glutils.ts';
 export * from './core/gui/button.ts';
 export * from './core/gui/buttonslot.ts';
+export * from './core/gui/buttonslotgrid.ts';
 export * from './core/gui/component.ts';
 export * from './core/gui/container.ts';
 export * from './core/gui/dialog.ts';

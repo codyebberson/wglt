@@ -33,6 +33,18 @@ export class GraphicsButtonRenderer implements Renderer<GraphicsApp, Button> {
         font
       );
     }
+
+    if (component.badge) {
+      const lineHeight = (font ?? app.defaultFont)?.lineHeight ?? 8;
+      app.drawRightString(
+        destRect.x + destRect.width - 2,
+        destRect.y + destRect.height - lineHeight - 2,
+        component.badge,
+        undefined,
+        undefined,
+        font
+      );
+    }
   }
 
   constructor(font?: Font) {

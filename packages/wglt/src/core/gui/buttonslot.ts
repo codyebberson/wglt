@@ -28,6 +28,55 @@ export class ButtonSlot extends Container {
     return this.children.length > 0 ? (this.children.get(0) as Button) : undefined;
   }
 
+  /**
+   * Returns whether this slot accepts a button dropped on it.
+   * By default, slots accept nothing. Override this to allow drops, optionally filtering by
+   * button type, for example to allow only helmets in a head slot.
+   * @param _button - The button being dropped.
+   * @returns True if the button may be placed in this slot.
+   */
+  canAccept(_button: Button): boolean {
+    return false;
+  }
+
+  /**
+   * Handles a button dropped on this slot, if canAccept allows it.
+   * If this slot is empty, the button moves here.
+   * If this slot is full, the two buttons swap, as long as the dropped button came from
+   * another slot that accepts this slot's button. Otherwise the drop is rejected.
+   * Override this for other behavior, such as creating a shortcut instead of moving the button.
+   * @param source - The component being dropped.
+   * @returns True if the drop was accepted.
+   */
+  onDrop(source: Component): boolean {
+    if (!(source instanceof Button) || !this.canAccept(source)) {
+      return false;
+    }
+
+    const from = source.parent;
+    const existing = this.button;
+    if (from === this) {
+      // Dropped back where it started
+      source.rect.x = 0;
+      source.rect.y = 0;
+      return true;
+    }
+
+    if (!existing) {
+      this.moveChild(source);
+      return true;
+    }
+
+    if (from instanceof ButtonSlot && from.canAccept(existing)) {
+      this.removeChild(existing);
+      this.moveChild(source);
+      from.addChild(existing);
+      return true;
+    }
+
+    return false;
+  }
+
   handleInput(): boolean {
     const app = this.root?.context;
     if (!app) {
