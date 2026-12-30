@@ -21,18 +21,28 @@ export class Input {
   repeatTime = 0;
   downCount = 0;
   upCount = 100;
+  /**
+   * Whether the input went down since the last update.
+   * This catches a tap that goes down and up between two frames, which would otherwise be missed.
+   */
+  private pressedSinceUpdate = false;
 
   setDown(down: boolean): void {
     if (this.down !== down) {
       this.down = down;
       this.repeat = false;
       this.downTime = this.repeatTime = performance.now();
+      if (down) {
+        this.pressedSinceUpdate = true;
+      }
     }
   }
 
   update(time: number): void {
     this.repeat = false;
-    if (this.down) {
+    const wasDown = this.down || this.pressedSinceUpdate;
+    this.pressedSinceUpdate = false;
+    if (wasDown) {
       this.downCount++;
       this.upCount = 0;
       if (

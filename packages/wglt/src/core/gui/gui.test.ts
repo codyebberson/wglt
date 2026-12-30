@@ -11,6 +11,7 @@ import { Button } from './button.ts';
 import { ButtonSlot } from './buttonslot.ts';
 import { Component } from './component.ts';
 import { Container } from './container.ts';
+import { Dialog } from './dialog.ts';
 import { GUI } from './gui.ts';
 
 /**
@@ -21,6 +22,8 @@ import { GUI } from './gui.ts';
 class Harness {
   readonly mouse: Mouse;
   readonly gui: GUI;
+  /** Set to true to simulate Escape being pressed on the next frame. */
+  escape = false;
   private time = 0;
 
   constructor() {
@@ -40,7 +43,7 @@ class Harness {
     });
     const keyboard = {
       isKeyPressed: (): boolean => false,
-      isEscapeKeyPressed: (): boolean => false,
+      isEscapeKeyPressed: (): boolean => this.escape,
     } as unknown as Keyboard;
     const app = {
       pixelWidth: 320,
@@ -55,6 +58,7 @@ class Harness {
     this.time += 16;
     this.mouse.update(this.time);
     this.gui.handleInput();
+    this.escape = false;
   }
 
   press(x: number, y: number): void {
@@ -74,6 +78,23 @@ class Harness {
   release(): void {
     this.mouse.buttons.get(0).setDown(false);
     this.frame();
+  }
+
+  /** Clicks quickly: the button goes down and up between two frames. */
+  tap(x: number, y: number): void {
+    this.mouse.x = this.mouse.start.x = this.mouse.prev.x = x;
+    this.mouse.y = this.mouse.start.y = this.mouse.prev.y = y;
+    this.mouse.dragDistance = 0;
+    this.mouse.buttons.get(0).setDown(true);
+    this.mouse.buttons.get(0).setDown(false);
+    this.frame();
+    this.frame();
+  }
+
+  /** Clicks normally: the button stays down for a frame. */
+  click(x: number, y: number): void {
+    this.press(x, y);
+    this.release();
   }
 
   /** Drags from one point to another in a few steps, as a user would. */
@@ -362,4 +383,68 @@ test('A component with no renderer logs its own class name once', (t): void => {
 
   assert.equal(error.mock.callCount(), 1);
   assert.equal(error.mock.calls[0].arguments[0], 'No renderer for component: Gauge');
+});
+
+test('A click shorter than one frame still clicks a button', (): void => {
+  const h = new Harness();
+  let clicks = 0;
+  h.gui.addChild(
+    new Button(new Rect(10, 10, 24, 24), new Sprite(0, 0, 16, 16), undefined, (): void => {
+      clicks++;
+    })
+  );
+
+  h.tap(20, 20);
+
+  assert.equal(clicks, 1);
+});
+
+/** A dialog over a button, with a counter for clicks that reach the button. */
+function dialogOverButton(h: Harness): { dialog: Dialog; clicks: () => number } {
+  let clicks = 0;
+  h.gui.addChild(
+    new Button(new Rect(50, 50, 24, 24), new Sprite(0, 0, 16, 16), undefined, (): void => {
+      clicks++;
+    })
+  );
+  const dialog = new Dialog(new Rect(40, 40, 100, 60), 'Test');
+  h.gui.addChild(dialog);
+  return { dialog, clicks: (): number => clicks };
+}
+
+test('A dialog closes when clicking outside it or pressing Escape, by default', (): void => {
+  const h = new Harness();
+  const { dialog } = dialogOverButton(h);
+
+  h.click(200, 150);
+  assert.equal(dialog.visible, false);
+
+  dialog.visible = true;
+  h.escape = true;
+  h.frame();
+  assert.equal(dialog.visible, false);
+});
+
+test('A dialog can stay open when clicking outside it or pressing Escape', (): void => {
+  const h = new Harness();
+  const { dialog } = dialogOverButton(h);
+  dialog.closeOnClickOutside = false;
+  dialog.closeOnEscape = false;
+
+  h.click(200, 150);
+  h.escape = true;
+  h.frame();
+
+  assert.equal(dialog.visible, true);
+});
+
+test('A click on a dialog does not reach the component behind it', (): void => {
+  const h = new Harness();
+  const { dialog, clicks } = dialogOverButton(h);
+
+  // The button at (50, 50) is behind the dialog
+  h.click(60, 60);
+
+  assert.equal(clicks(), 0);
+  assert.equal(dialog.visible, true);
 });
