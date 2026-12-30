@@ -1,3 +1,4 @@
-# WGLT Hello World
+# WGLT GUI Playground
 
-Minimal example of a WGLT app.
+Shows off graphics mode GUI features: drag and drop between a backpack, equipment slots,
+a spellbook, and a shortcut bar, plus stacking, tooltips, cooldowns, and keyboard shortcuts.
