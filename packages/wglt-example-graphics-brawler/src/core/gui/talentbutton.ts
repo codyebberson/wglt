@@ -1,11 +1,9 @@
 import { Button, type Component, type GraphicsApp, type GUI, Rect } from 'wglt';
 import { type Ability, describeAbility } from '../ability';
 import { BUTTON_SLOT_RECT, COOLDOWN_SPRITE } from '../constants';
-import { drawShadowedCenteredString } from '../draw';
-import { Palette } from '../palette';
 import type { Talent } from '../talent';
 
-/** A button that uses a talent, with a cooldown overlay and countdown. */
+/** A button that uses a talent, with a cooldown overlay. */
 export class TalentButton extends Button {
   readonly talent: Talent;
   /** The ability the cached tooltip describes. An upgrade changes the talent's ability. */
@@ -46,9 +44,5 @@ export class TalentButton extends Button {
     const x = (rect.x + (rect.width - sprite.width) / 2) | 0;
     const y = (rect.y + (rect.height - sprite.height) / 2) | 0;
     sprite.draw(app, x, y, false, frame);
-
-    const cx = (rect.x + rect.width / 2) | 0;
-    const cy = (rect.y + rect.height / 2) | 0;
-    drawShadowedCenteredString(app, cx, cy - 3, talent.cooldown.toString(), Palette.WHITE);
   }
 }

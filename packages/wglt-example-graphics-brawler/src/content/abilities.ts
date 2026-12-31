@@ -82,7 +82,7 @@ export const Charge: Ability = {
   id: 'charge',
   name: 'CHARGE',
   icon: smallIcon('CHARGE'),
-  description: 'RUSH A FOE AND KNOCK IT SILLY',
+  description: 'RUSH AND STUN A FOE',
   targeting: 'enemy',
   range: 6,
   area: { shape: 'target' },

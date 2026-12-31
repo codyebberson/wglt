@@ -45,7 +45,7 @@ export interface Ability {
   readonly name: string;
   /** Icon for the shortcut bar, 16x16. */
   readonly icon: Sprite;
-  /** One line of flavor text for the tooltip. */
+  /** One line of flavor text. Keep it to 24 characters, to fit beside the shortcut bar. */
   readonly description: string;
   readonly targeting: Targeting;
   /** Maximum distance to the target, in tiles. Ignored for self abilities. */
@@ -78,6 +78,17 @@ export function describeAbility(ability: Ability): Message[] {
   }
   lines.push(new Message(`COOLDOWN: ${ability.cooldown} TURNS`, Palette.GREEN));
   return lines;
+}
+
+/** Short range and cooldown text, such as "RANGE 8  COOLDOWN 12". */
+export function describeRangeAndCooldown(ability: Ability): string {
+  let range = `RANGE ${ability.range}`;
+  if (ability.targeting === 'self') {
+    range = 'SELF';
+  } else if (ability.range < 2) {
+    range = 'MELEE';
+  }
+  return `${range}  COOLDOWN ${ability.cooldown}`;
 }
 
 /** Describes which foes an area ability hits, or returns undefined for a single target. */

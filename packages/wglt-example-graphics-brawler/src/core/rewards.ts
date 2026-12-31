@@ -1,5 +1,5 @@
 import type { RNG, Sprite } from 'wglt';
-import { type Ability, describeArea } from './ability';
+import { type Ability, describeArea, describeRangeAndCooldown } from './ability';
 import type { Game } from './game';
 
 /** Something the player can pick after clearing a level. */
@@ -11,6 +11,8 @@ export interface Reward {
   readonly icon: Sprite;
   /** Text for the reward card. Each string is wrapped to fit the card. */
   readonly description: readonly string[];
+  /** Extra lines below the description, in green, such as range and cooldown. */
+  readonly details?: readonly string[];
   /** Relative chance of being offered. Default is 1. */
   readonly weight?: number;
   /** Whether it can be taken more than once. Default is false. */
@@ -55,7 +57,8 @@ export function abilityReward(ability: Ability, icon: Sprite, weight?: number): 
     id: `ability:${ability.id}`,
     name: ability.name,
     icon,
-    description: describeReward(ability.description, ability),
+    description: [ability.description, ...effectTexts(ability)],
+    details: abilityDetails(ability),
     weight,
     isAvailable: (game): boolean => !game.player.hasAbility(ability.id),
     apply: (game): void => game.player.learn(ability),
@@ -68,15 +71,20 @@ export function upgradeReward(from: Ability, to: Ability, icon: Sprite, weight?:
     id: `upgrade:${to.id}`,
     name: to.name,
     icon,
-    description: describeReward(`UPGRADES ${from.name}`, to),
+    description: [`UPGRADES ${from.name}`, ...effectTexts(to)],
+    details: abilityDetails(to),
     weight,
     isAvailable: (game): boolean => game.player.hasAbility(from.id),
     apply: (game): void => game.player.upgrade(from, to),
   };
 }
 
-/** Card text for an ability: a first line, then its effects and area. */
-function describeReward(first: string, ability: Ability): string[] {
+function effectTexts(ability: Ability): string[] {
+  return ability.effects.map((effect) => effect.text);
+}
+
+/** The green lines on an ability's reward card: its area, range, and cooldown. */
+function abilityDetails(ability: Ability): string[] {
   const area = describeArea(ability);
-  return [first, ...ability.effects.map((effect) => effect.text), ...(area ? [area] : [])];
+  return [...(area ? [area] : []), describeRangeAndCooldown(ability)];
 }

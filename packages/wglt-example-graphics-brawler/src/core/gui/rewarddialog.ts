@@ -12,8 +12,8 @@ import { drawShadowedCenteredString, fillRect, wrapText } from '../draw';
 import { Palette } from '../palette';
 import type { Reward } from '../rewards';
 
-const CARD_WIDTH = 136;
-const CARD_HEIGHT = 128;
+const CARD_WIDTH = 184;
+const CARD_HEIGHT = 136;
 const CARD_GAP = 8;
 const PADDING = 12;
 const TITLE_HEIGHT = 28;
@@ -139,6 +139,13 @@ class RewardCard extends Component {
     for (const text of this.reward.description) {
       for (const line of wrapText(text, MAX_CHARS)) {
         app.drawCenteredString(cx, y, line, Palette.WHITE);
+        y += LINE_HEIGHT;
+      }
+    }
+    y += 4;
+    for (const text of this.reward.details ?? []) {
+      for (const line of wrapText(text, MAX_CHARS)) {
+        app.drawCenteredString(cx, y, line, Palette.GREEN);
         y += LINE_HEIGHT;
       }
     }
