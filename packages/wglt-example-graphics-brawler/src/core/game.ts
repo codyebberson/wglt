@@ -295,9 +295,11 @@ export class Game extends AppState<App> {
 
     const enemy = this.getEnemyAt(player.x + dx, player.y + dy);
     if (enemy) {
-      if (this.path && this.pathIndex > 1) {
-        // Walked into an enemy partway along a path: stop, and let the player decide
-        this.stopAutoWalk();
+      // Any bump ends a walk, so a click on an enemy is a single attack
+      const walkedIntoEnemy = !!this.path && this.pathIndex > 1;
+      this.stopAutoWalk();
+      if (walkedIntoEnemy) {
+        // Reached an enemy partway along a path: stop, and let the player decide
         return false;
       }
       player.attack(enemy);
