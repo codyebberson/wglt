@@ -13,42 +13,31 @@ import {
   TileMapRenderer,
   Vec2,
 } from 'wglt';
-import { Kick } from './abilities/kick';
-import { Molotov } from './abilities/molotov';
-import { ShadowStrike } from './abilities/shadowstrike';
-import { TargetType } from './ability';
+import { castAbility } from './ability';
 import type { Actor } from './actor';
-import { Enemy } from './actors/enemy';
-import { Player } from './actors/player';
 import type { Animation } from './animations/animation';
 import type { App } from './app';
-import {
-  CENTER_X,
-  CENTER_Y,
-  HEIGHT,
-  MAP_HEIGHT,
-  MAP_WIDTH,
-  MAX_ACTORS,
-  TILE_SIZE,
-  WIDTH,
-} from './constants';
+import { CENTER_X, CENTER_Y, HEIGHT, MAX_ACTORS, TILE_SIZE, WIDTH } from './constants';
 import { drawShadowedCenteredString, fillRect } from './draw';
-import { createMap } from './mapgen';
+import { Enemy } from './enemy';
+import { RewardDialog } from './gui/rewarddialog';
 import { Palette } from './palette';
-import { playCancelTargetingSound, playStartTargetingSound } from './sounds';
-import { Talent } from './talent';
-import { startWave } from './waves';
-
-const PLAYER_START = new Vec2(7, 7);
+import type { Player } from './player';
+import { chooseRewards } from './rewards';
+import type { Scenario } from './scenario';
+import { playCancelTargetingSound, playRewardSound, playStartTargetingSound } from './sounds';
+import type { Talent } from './talent';
 
 /** Milliseconds before the game over screen accepts input. */
 const GAME_OVER_DELAY = 2000;
 
+/** Number of rewards offered after each level. */
+const REWARD_CHOICES = 3;
+
 export class Game extends AppState<App> {
+  readonly scenario: Scenario;
   readonly viewport: Rect;
   readonly rng: RNG;
-  readonly tileMap: TileMap;
-  readonly tileMapRenderer: TileMapRenderer;
   /** The player and enemies. The player is always first. */
   readonly actors: ArrayList<Actor>;
   readonly player: Player;
@@ -56,51 +45,63 @@ export class Game extends AppState<App> {
   readonly messageLog: MessageLog;
   /** The tile the player is pointing at, with the mouse or the keyboard while targeting. */
   readonly cursor: Vec2;
+  /** Ids of rewards taken this run. */
+  readonly takenRewards: Set<string>;
   private readonly sortIndices: Uint32Array;
-  waveIndex: number;
+  tileMap: TileMap;
+  tileMapRenderer: TileMapRenderer;
+  levelIndex: number;
   score: number;
   gameOverTime?: number;
   /** True while a blocking animation plays. The player cannot act until it finishes. */
   blocked: boolean;
   private turnIndex: number;
   private targetTalent?: Talent;
+  private rewardDialog?: RewardDialog;
   private path?: TileMapCell[];
   private pathIndex: number;
 
-  constructor(app: App) {
+  constructor(app: App, scenario: Scenario) {
     super(app);
-    // Center the map on the screen
-    this.viewport = new Rect(
-      -(WIDTH - MAP_WIDTH * TILE_SIZE) / 2,
-      -(HEIGHT - MAP_HEIGHT * TILE_SIZE) / 2,
-      WIDTH,
-      HEIGHT
-    );
+    this.scenario = scenario;
+    this.viewport = new Rect(0, 0, WIDTH, HEIGHT);
     this.rng = new RNG();
-    this.tileMap = createMap(this.rng);
-    this.tileMapRenderer = new TileMapRenderer(app, this.tileMap);
     this.actors = new ArrayList<Actor>();
     this.animations = [];
     this.messageLog = new MessageLog(new Rect(1, HEIGHT - 50, 100, 50));
     this.cursor = new Vec2(-1, -1);
+    this.takenRewards = new Set();
     this.sortIndices = new Uint32Array(MAX_ACTORS);
-    this.waveIndex = 0;
+    this.levelIndex = 0;
     this.score = 0;
     this.blocked = false;
     this.turnIndex = 0;
     this.pathIndex = 0;
 
-    this.player = new Player(this, PLAYER_START.x, PLAYER_START.y);
-    this.actors.add(this.player);
-    for (const ability of [Kick, Molotov, ShadowStrike]) {
-      this.player.talents.add(new Talent(this.player, ability));
-    }
+    this.tileMap = scenario.createMap(this);
+    this.tileMapRenderer = new TileMapRenderer(app, this.tileMap);
+    this.centerViewport();
 
-    startWave(this, this.waveIndex);
+    this.player = scenario.createPlayer(this);
+    this.actors.add(this.player);
+    scenario.startLevel(this, this.levelIndex);
   }
 
   get tileSize(): Rect {
     return this.tileMap.tileSize;
+  }
+
+  /** Replaces the map, such as at the start of a new level. */
+  setMap(tileMap: TileMap): void {
+    this.tileMapRenderer.dispose();
+    this.tileMap = tileMap;
+    this.tileMapRenderer = new TileMapRenderer(this.app, tileMap);
+    this.centerViewport();
+  }
+
+  private centerViewport(): void {
+    this.viewport.x = -(WIDTH - this.tileMap.width * TILE_SIZE) / 2;
+    this.viewport.y = -(HEIGHT - this.tileMap.height * TILE_SIZE) / 2;
   }
 
   log(message: string | Message, color?: Color): void {
@@ -116,6 +117,7 @@ export class Game extends AppState<App> {
   isPlayerTurn(): boolean {
     return (
       this.player.hp > 0 &&
+      !this.rewardDialog &&
       this.actors.get(this.turnIndex) === this.player &&
       this.player.ap > 0 &&
       !this.blocked
@@ -125,11 +127,10 @@ export class Game extends AppState<App> {
   update(): void {
     if (!this.app.gui.handleInput()) {
       this.updateAnimations();
-      if (this.player.hp > 0) {
+      if (this.player.hp > 0 && !this.rewardDialog) {
         this.updateActors();
-        if (this.getEnemies().length === 0) {
-          this.waveIndex++;
-          startWave(this, this.waveIndex);
+        if (this.getEnemies().length === 0 && this.animations.length === 0) {
+          this.endLevel();
         }
       }
     }
@@ -143,6 +144,46 @@ export class Game extends AppState<App> {
     if (this.gameOverTime) {
       this.updateGameOver(this.gameOverTime);
     }
+  }
+
+  /** Offers rewards for clearing the level, then starts the next one. */
+  private endLevel(): void {
+    this.cancelTargeting();
+    this.stopAutoWalk();
+    const choices = chooseRewards(
+      this.scenario.rewards,
+      this,
+      this.takenRewards,
+      REWARD_CHOICES,
+      this.rng
+    );
+    if (choices.length === 0) {
+      this.startNextLevel();
+      return;
+    }
+
+    const dialog = new RewardDialog(choices, (reward) => {
+      reward.apply(this);
+      this.takenRewards.add(reward.id);
+      this.log(`You got ${reward.name}!`, Palette.YELLOW);
+      playRewardSound();
+      dialog.close();
+      this.rewardDialog = undefined;
+      this.startNextLevel();
+    });
+    this.rewardDialog = dialog;
+    this.app.gui.addChild(dialog);
+  }
+
+  private startNextLevel(): void {
+    this.levelIndex++;
+    // Every level starts fresh: all abilities ready, and the player moves first
+    for (const talent of this.player.talents) {
+      talent.cooldown = 0;
+    }
+    this.turnIndex = 0;
+    this.player.ap = 1;
+    this.scenario.startLevel(this, this.levelIndex);
   }
 
   private updateAnimations(): void {
@@ -220,8 +261,8 @@ export class Game extends AppState<App> {
         this.cancelTargeting();
         playCancelTargetingSound();
       } else if (moveKey) {
-        this.cursor.x = Math.max(0, Math.min(MAP_WIDTH - 1, this.cursor.x + moveKey.x));
-        this.cursor.y = Math.max(0, Math.min(MAP_HEIGHT - 1, this.cursor.y + moveKey.y));
+        this.cursor.x = Math.max(0, Math.min(this.tileMap.width - 1, this.cursor.x + moveKey.x));
+        this.cursor.y = Math.max(0, Math.min(this.tileMap.height - 1, this.cursor.y + moveKey.y));
       }
       return;
     }
@@ -299,35 +340,49 @@ export class Game extends AppState<App> {
     this.path = undefined;
   }
 
-  startTargeting(talent: Talent): void {
+  /** Uses a talent: right away for self abilities, otherwise after choosing a target. */
+  useTalent(talent: Talent): void {
+    this.stopAutoWalk();
+    if (talent.ability.targeting === 'self') {
+      this.castTalent(talent, this.player);
+      return;
+    }
     this.targetTalent = talent;
     this.cursor.x = this.player.x;
     this.cursor.y = this.player.y;
-    this.stopAutoWalk();
     playStartTargetingSound();
   }
 
   private endTargeting(talent: Talent): void {
     const ability = talent.ability;
-    const target =
-      ability.targetType === TargetType.ENEMY
-        ? this.getEnemyAt(this.cursor.x, this.cursor.y)
-        : this.tileMap.getCell(this.cursor.x, this.cursor.y);
-
-    if (!target) {
-      this.log(ability.targetType === TargetType.ENEMY ? 'Choose an enemy.' : 'Choose a tile.');
-      return;
+    const cursor = this.cursor;
+    const inMap = !!this.tileMap.getCell(cursor.x, cursor.y);
+    let error: string | undefined;
+    if (ability.targeting === 'enemy' && !this.getEnemyAt(cursor.x, cursor.y)) {
+      error = 'Choose an enemy.';
+    } else if (ability.targeting === 'freeTile' && (!inMap || this.isBlocked(cursor.x, cursor.y))) {
+      error = 'Choose an empty tile.';
+    } else if (!inMap) {
+      error = 'Choose a tile.';
+    } else if (this.player.distanceTo(cursor) > ability.range) {
+      error = 'Target out of range.';
     }
 
-    if (this.player.distanceTo(target) > ability.range) {
-      this.log('Target out of range.', Palette.LIGHT_GRAY);
+    if (error) {
+      this.log(error, Palette.LIGHT_GRAY);
       return;
     }
-
-    if (ability.cast(this.player, target)) {
-      talent.cooldown = ability.cooldown;
+    if (this.castTalent(talent, cursor)) {
       this.cancelTargeting();
     }
+  }
+
+  private castTalent(talent: Talent, target: PointLike): boolean {
+    if (!castAbility(talent.ability, this.player, target)) {
+      return false;
+    }
+    talent.cooldown = talent.ability.cooldown;
+    return true;
   }
 
   private cancelTargeting(): void {
@@ -339,8 +394,7 @@ export class Game extends AppState<App> {
   }
 
   getActorAt(x: number, y: number): Actor | undefined {
-    for (let i = 0; i < this.actors.length; i++) {
-      const actor = this.actors.get(i);
+    for (const actor of this.actors) {
       if (actor.x === x && actor.y === y) {
         return actor;
       }
@@ -354,14 +408,7 @@ export class Game extends AppState<App> {
   }
 
   getEnemies(): Enemy[] {
-    const result: Enemy[] = [];
-    for (let i = 0; i < this.actors.length; i++) {
-      const actor = this.actors.get(i);
-      if (actor instanceof Enemy) {
-        result.push(actor);
-      }
-    }
-    return result;
+    return [...this.actors].filter((actor) => actor instanceof Enemy);
   }
 
   private drawTileMap(): void {

@@ -1,3 +1,4 @@
-import { App } from './app';
+import { Brawler } from './content/brawler';
+import { App } from './core/app';
 
-new App();
+new App(Brawler);

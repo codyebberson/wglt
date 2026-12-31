@@ -3,12 +3,12 @@ import { drawShadowedString } from '../draw';
 import type { Game } from '../game';
 import { Palette } from '../palette';
 
-/** The player's portrait, score, and health, in the top left corner. */
+/** The player's portrait, score, health, and stats, in the top left corner. */
 export class PlayerFrame extends Component {
   readonly game: Game;
 
   constructor(game: Game) {
-    super(new Rect(1, 1, 200, 48));
+    super(new Rect(1, 1, 200, 58));
     this.game = game;
   }
 
@@ -23,5 +23,8 @@ export class PlayerFrame extends Component {
 
     const health = `HP ${player.hp}/${player.maxHp}`;
     drawShadowedString(app, x + 52, y + 28, health, Palette.RED, Palette.DARK_RED, 2);
+
+    const stats = `DAMAGE ${player.damage}   ARMOR ${player.armor}`;
+    app.drawString(x + 52, y + 48, stats, Palette.LIGHT_GRAY);
   }
 }

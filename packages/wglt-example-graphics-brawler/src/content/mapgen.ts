@@ -1,5 +1,9 @@
 import { getTileId, Rect, type RNG, TileMap } from 'wglt';
-import { MAP_HEIGHT, MAP_WIDTH, SHEET_SIZE, TILE_SIZE } from './constants';
+import { TILE_SIZE } from '../core/constants';
+
+const MAP_WIDTH = 16;
+const MAP_HEIGHT = 16;
+const SHEET_SIZE = 1024;
 
 const TILES_PER_ROW = SHEET_SIZE / TILE_SIZE;
 const FLOOR_LAYER = 0;
@@ -21,7 +25,7 @@ const TABLE: Furniture = { column: 12, row: 1, width: 2, height: 2 };
 const POOL_TABLE: Furniture = { column: 19, row: 1, width: 3, height: 2 };
 
 /** Creates the bar room: a counter along the top, with tables and pool tables. */
-export function createMap(rng: RNG): TileMap {
+export function createBarMap(rng: RNG): TileMap {
   const map = new TileMap(MAP_WIDTH, MAP_HEIGHT, 2, new Rect(0, 0, TILE_SIZE, TILE_SIZE));
 
   for (let y = 0; y < MAP_HEIGHT; y++) {

@@ -1,5 +1,6 @@
 import { Button, type Component, type GraphicsApp, type GUI, Rect } from 'wglt';
-import { BUTTON_SLOT_RECT, Sprites } from '../constants';
+import { type Ability, describeAbility } from '../ability';
+import { BUTTON_SLOT_RECT, COOLDOWN_SPRITE } from '../constants';
 import { drawShadowedCenteredString } from '../draw';
 import { Palette } from '../palette';
 import type { Talent } from '../talent';
@@ -7,9 +8,11 @@ import type { Talent } from '../talent';
 /** A button that uses a talent, with a cooldown overlay and countdown. */
 export class TalentButton extends Button {
   readonly talent: Talent;
+  /** The ability the cached tooltip describes. An upgrade changes the talent's ability. */
+  private tooltipAbility?: Ability;
 
   constructor(talent: Talent) {
-    super(new Rect(0, 0, BUTTON_SLOT_RECT.width, BUTTON_SLOT_RECT.height), talent.ability.sprite);
+    super(new Rect(0, 0, BUTTON_SLOT_RECT.width, BUTTON_SLOT_RECT.height), talent.ability.icon);
     this.talent = talent;
     this.draggable = true;
   }
@@ -19,8 +22,9 @@ export class TalentButton extends Button {
   }
 
   decorateTooltip(gui: GUI): Component | undefined {
-    if (!this.tooltip) {
-      this.tooltip = gui.fromMessages(this.talent.ability.tooltipMessages);
+    if (!this.tooltip || this.tooltipAbility !== this.talent.ability) {
+      this.tooltip = gui.fromMessages(describeAbility(this.talent.ability));
+      this.tooltipAbility = this.talent.ability;
     }
     return this.tooltip;
   }
@@ -36,7 +40,7 @@ export class TalentButton extends Button {
     // The overlay sprite has one frame per step, from fully covered to uncovered
     const app = gui.context;
     const rect = this.screenRect;
-    const sprite = Sprites.COOLDOWN;
+    const sprite = COOLDOWN_SPRITE;
     const progress = 1 - talent.cooldown / talent.ability.cooldown;
     const frame = Math.min(sprite.frames - 1, Math.floor(progress * sprite.frames));
     const x = (rect.x + (rect.width - sprite.width) / 2) | 0;

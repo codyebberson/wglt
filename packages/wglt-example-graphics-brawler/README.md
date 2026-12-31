@@ -2,6 +2,7 @@
 
 **L@st Round** is a turn-based, single-screen brawler set in a dive bar. You fight waves of
 enemies on a grid. Punch by walking into them, and use abilities from the shortcut bar.
+After each wave, pick one of three rewards: a new ability, an upgrade, or a stat boost.
 
 This is a playable prototype. The [design notes](#design-notes) below describe the full
 game it was heading toward, and only part of that is built.
@@ -17,6 +18,49 @@ game it was heading toward, and only part of that is built.
 | Enter or click, while targeting        | Choose the target              |
 | Escape, while targeting                | Cancel                         |
 | Drag an icon                           | Move it to another slot        |
+| `1` to `3`, or click a card            | Pick a reward                  |
+
+## Core and content
+
+The code is split in two, so that the same core can run a different game:
+
+- **`src/core/`** runs any single-screen, turn-based game of this kind: turns and action
+  points, abilities, the level and reward loop, the GUI, animations, and sounds.
+- **`src/content/`** is this game: the bar map, the enemies, the waves, the abilities,
+  the rewards, and the sprites.
+
+`src/content/brawler.ts` ties the content together as a `Scenario`, and `src/main.ts`
+passes it to the core's `App`. To make a different game, write a new `Scenario`.
+
+### Abilities are data
+
+An ability is a plain object: what it targets, which foes it hits around the target, how
+the caster gets there, and a list of effects. For example:
+
+```typescript
+export const Molotov: Ability = {
+  id: 'molotov',
+  name: 'MOLOTOV',
+  icon: smallIcon('THROW'),
+  description: 'THROW A FLAMING BOTTLE',
+  targeting: 'tile', // self, enemy, tile, or freeTile
+  range: 8,
+  area: { shape: 'radius', radius: 2 }, // target, radius, or adjacent
+  delivery: 'projectile', // instant, melee, projectile, dashBehind, charge, or leap
+  effects: [damage(12)],
+  cooldown: 12,
+};
+```
+
+Tooltips and reward cards are built from the same data, so they always match what the
+ability does. New effects go in `src/core/effects.ts`.
+
+### Rewards
+
+After each level, the core offers a few rewards from the scenario's pool, picked at random
+by weight. Rewards that aren't repeatable are offered only until they're taken, and
+`isAvailable` hides rewards that don't apply yet, such as an upgrade for an ability the
+player doesn't have. `abilityReward` and `upgradeReward` build the common kinds.
 
 ## What it shows
 
@@ -26,29 +70,38 @@ game it was heading toward, and only part of that is built.
 - Click-to-walk with `computePath`
 - A shortcut bar made with `ButtonSlotGrid`. Its slots use `canAccept` to take only
   talent buttons, so dragging moves and swaps them
+- A modal `Dialog` subclass for the reward cards, drawn with `drawAutoRect`
 - Tooltips built with `GUI.fromMessages`, a cooldown overlay on the buttons, and a `MessageLog`
+- `ArrayList` listeners that add new abilities to the shortcut bar
 - Sound effects and music made with ZzFX (`zzfx`, `zzfxM`, and `zzfxP`)
 
 ### Code map
 
-| File                     | Contents                                                      |
-| ------------------------ | ------------------------------------------------------------- |
-| `src/app.ts`             | App setup, GUI theme, and screen switching                    |
-| `src/game.ts`            | The game state: turns, input, targeting, and drawing          |
-| `src/actor.ts`           | Movement, attacks, and damage for the player and enemies      |
-| `src/actors/`            | The player, and a table of enemy types                        |
-| `src/abilities/`         | Kick, Molotov, and Shadow Strike                              |
-| `src/ai/`                | Enemy behavior: chase and attack, or stumble while confused   |
-| `src/waves.ts`           | Which enemies each wave brings, and where they appear         |
-| `src/mapgen.ts`          | The bar room layout                                           |
-| `src/animations/`        | Slides, bumps, floating damage numbers, and the Molotov flame |
-| `src/gui/`               | The shortcut bar, talent buttons, and the side panels         |
+| File                         | Contents                                                     |
+| ---------------------------- | ------------------------------------------------------------ |
+| `src/core/app.ts`            | App setup, GUI theme, screen switching, and the HUD          |
+| `src/core/scenario.ts`       | The interface between the core and a game's content          |
+| `src/core/game.ts`           | Turns, input, targeting, levels, rewards, and drawing        |
+| `src/core/actor.ts`          | Movement, attacks, and damage for the player and enemies     |
+| `src/core/ability.ts`        | The ability format, tooltips, and casting                    |
+| `src/core/effects.ts`        | Effects such as damage and confusion                         |
+| `src/core/rewards.ts`        | The reward format, and choosing rewards from a pool          |
+| `src/core/ai/`               | Enemy behavior: chase and attack, or stumble while confused  |
+| `src/core/animations/`       | Slides, bumps, floating numbers, projectiles, and bursts     |
+| `src/core/gui/`              | The shortcut bar, reward dialog, and side panels             |
+| `src/content/brawler.ts`     | The scenario: title, help, starting kit, and levels          |
+| `src/content/abilities.ts`   | Kick, Molotov, Shadow Strike, Roundhouse, Heroic Leap, and more |
+| `src/content/rewards.ts`     | The reward pool                                              |
+| `src/content/enemies.ts`     | The enemy table                                              |
+| `src/content/waves.ts`       | Which enemies each wave brings, and where they appear        |
+| `src/content/mapgen.ts`      | The bar room layout                                          |
 
 ## Design notes
 
-These are the original design notes for the full game. The prototype has the grid,
-the turns, waves, and three abilities. The stats, upgrades, environment effects, most
-abilities, and the special enemy behaviors are not built yet.
+These are the original design notes for the full game. The prototype has the grid, the
+turns, waves, rewards after each wave, simple stat boosts, and six abilities plus one upgrade. Character
+stats, environment effects, knockback, most abilities, and the special enemy behaviors
+are not built yet.
 
 - **Genre:** Single-screen tactical roguelike / beat 'em up
 - **Setting:** A seedy, retro-pixel dive bar

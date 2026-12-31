@@ -7,19 +7,25 @@ import type { Game } from './game';
 import { Palette } from './palette';
 import { playHitSound, playWalkSound } from './sounds';
 
+/** Which side an actor is on. Abilities only affect actors on the other side. */
+export type Faction = 'player' | 'enemy';
+
 /** A character on the map: the player or an enemy. Actors block each other. */
 export class Actor implements PointLike {
   readonly game: Game;
   readonly name: string;
   readonly sprite: Sprite;
+  readonly faction: Faction;
   /** Pixel offset from the actor's tile, used to animate sliding and bumping. */
   readonly offset: Vec2;
   x: number;
   y: number;
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   /** Damage dealt by a plain melee attack. */
-  readonly damage: number;
+  damage: number;
+  /** Subtracted from all damage taken, down to a minimum of 1. */
+  armor: number;
   /** Action points left this turn. Moving or attacking costs one. */
   ap: number;
   flipped: boolean;
@@ -31,6 +37,7 @@ export class Actor implements PointLike {
     y: number,
     name: string,
     sprite: Sprite,
+    faction: Faction,
     hp: number,
     damage: number
   ) {
@@ -39,10 +46,12 @@ export class Actor implements PointLike {
     this.y = y;
     this.name = name;
     this.sprite = sprite;
+    this.faction = faction;
     this.offset = new Vec2(0, 0);
     this.hp = hp;
     this.maxHp = hp;
     this.damage = damage;
+    this.armor = 0;
     this.ap = 1;
     this.flipped = false;
   }
@@ -53,6 +62,10 @@ export class Actor implements PointLike {
 
   get pixelY(): number {
     return this.y * this.game.tileSize.height + this.offset.y;
+  }
+
+  isHostileTo(other: Actor): boolean {
+    return this.faction !== other.faction;
   }
 
   distanceTo(other: PointLike): number {
@@ -104,26 +117,29 @@ export class Actor implements PointLike {
   }
 
   attack(target: Actor, damage = this.damage): void {
-    this.game.log(`${this.name} hits ${target.name} for ${damage}.`, Palette.GRAY);
+    const dealt = target.takeDamage(damage);
+    this.game.log(`${this.name} hits ${target.name} for ${dealt}.`, Palette.GRAY);
     playHitSound();
-    target.takeDamage(damage);
     this.ap--;
     this.face(target.x);
     this.game.addAnimation(new BumpAnimation(this, target));
     this.game.blocked = true;
   }
 
-  takeDamage(damage: number): void {
+  /** Takes damage, reduced by armor. Returns the damage dealt. */
+  takeDamage(damage: number): number {
     if (this.hp <= 0) {
       // Already dead
-      return;
+      return 0;
     }
-    this.hp = Math.max(0, this.hp - damage);
-    this.addFloatingText(damage.toString(), Palette.RED);
+    const dealt = Math.max(1, damage - this.armor);
+    this.hp = Math.max(0, this.hp - dealt);
+    this.addFloatingText(dealt.toString(), Palette.RED);
     if (this.hp === 0) {
       this.game.actors.remove(this);
       this.onDeath();
     }
+    return dealt;
   }
 
   addFloatingText(str: string, color: Color): void {

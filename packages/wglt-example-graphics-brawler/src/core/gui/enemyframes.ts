@@ -1,7 +1,7 @@
 import { Component, type GraphicsApp, type GUI, Rect } from 'wglt';
-import type { Enemy } from '../actors/enemy';
 import { HEIGHT, WIDTH } from '../constants';
 import { drawShadowedString, fillRect } from '../draw';
+import type { Enemy } from '../enemy';
 import type { Game } from '../game';
 import { Palette } from '../palette';
 
@@ -9,7 +9,7 @@ const PANEL_WIDTH = 200;
 const FRAME_HEIGHT = 50;
 const HEALTH_BAR_WIDTH = 38;
 
-/** The wave number, and a portrait and health bar for each enemy, down the right side. */
+/** The level number, and a portrait and health bar for each enemy, down the right side. */
 export class EnemyFrames extends Component {
   readonly game: Game;
 
@@ -24,8 +24,8 @@ export class EnemyFrames extends Component {
     const x = this.rect.x;
     let y = 8;
 
-    const waveStr = `WAVE ${this.game.waveIndex + 1}`;
-    drawShadowedString(app, x, y, waveStr, Palette.LIGHT_GRAY, Palette.DARK_GRAY, 2);
+    const levelStr = `${this.game.scenario.levelName} ${this.game.levelIndex + 1}`;
+    drawShadowedString(app, x, y, levelStr, Palette.LIGHT_GRAY, Palette.DARK_GRAY, 2);
     y += 20;
     app.drawString(x, y, `REMAINING: ${enemies.length}`, Palette.LIGHT_GRAY);
     y += 30;

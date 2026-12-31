@@ -1,9 +1,9 @@
 import { type PointLike, Vec2 } from 'wglt';
-import { Enemy, EnemyTypes } from './actors/enemy';
-import { MAP_HEIGHT, MAP_WIDTH } from './constants';
-import type { Game } from './game';
-import { playStartWaveSong } from './music';
-import { Palette } from './palette';
+import { Enemy } from '../core/enemy';
+import type { Game } from '../core/game';
+import { playStartWaveSong } from '../core/music';
+import { Palette } from '../core/palette';
+import { EnemyTypes } from './enemies';
 
 /** Enemy types, in the order they join the waves. */
 const WAVE_ORDER = [
@@ -47,8 +47,8 @@ export function startWave(game: Game, waveIndex: number): void {
 /** Returns a random free tile that is not too close to the player. */
 function findSpawnTile(game: Game): PointLike | undefined {
   const candidates: Vec2[] = [];
-  for (let y = 0; y < MAP_HEIGHT; y++) {
-    for (let x = 0; x < MAP_WIDTH; x++) {
+  for (let y = 0; y < game.tileMap.height; y++) {
+    for (let x = 0; x < game.tileMap.width; x++) {
       const tile = new Vec2(x, y);
       if (!game.isBlocked(x, y) && game.player.distanceTo(tile) >= MIN_SPAWN_DISTANCE) {
         candidates.push(tile);

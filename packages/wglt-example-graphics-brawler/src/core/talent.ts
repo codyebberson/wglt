@@ -1,10 +1,11 @@
 import type { Ability } from './ability';
-import type { Player } from './actors/player';
+import type { Player } from './player';
 
 /** An ability the player knows, with its cooldown. */
 export class Talent {
   readonly player: Player;
-  readonly ability: Ability;
+  /** The ability. An upgrade replaces it with a stronger one. */
+  ability: Ability;
   /** Turns left until the talent can be used again. */
   cooldown: number;
 
@@ -14,11 +15,11 @@ export class Talent {
     this.cooldown = 0;
   }
 
-  /** Starts choosing a target, if it is the player's turn and the talent is ready. */
+  /** Uses the talent, if it is the player's turn and the talent is ready. */
   use(): void {
     const game = this.player.game;
     if (this.cooldown === 0 && game.isPlayerTurn()) {
-      game.startTargeting(this);
+      game.useTalent(this);
     }
   }
 }

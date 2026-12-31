@@ -1,3 +1,4 @@
+import type { PointLike } from 'wglt';
 import type { Actor } from '../actor';
 import { Animation } from './animation';
 
@@ -8,7 +9,7 @@ export class BumpAnimation extends Animation {
   readonly dx: number;
   readonly dy: number;
 
-  constructor(actor: Actor, target: Actor) {
+  constructor(actor: Actor, target: PointLike) {
     super(DURATION, true);
     this.actor = actor;
     this.dx = target.x - actor.x;

@@ -1,7 +1,7 @@
 import { AI } from './ai';
 
 /** Walks toward the player, and attacks when adjacent. */
-export class BasicAI extends AI {
+export class ChaseAI extends AI {
   doAi(): void {
     const actor = this.actor;
     const player = actor.game.player;

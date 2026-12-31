@@ -4,14 +4,17 @@ import { Game } from './game';
 import { EnemyFrames } from './gui/enemyframes';
 import { PlayerFrame } from './gui/playerframe';
 import { ShortcutBar } from './gui/shortcutbar';
+import type { Scenario } from './scenario';
 import { TitleScreen } from './titlescreen';
 
 export class App extends GraphicsApp {
+  readonly scenario: Scenario;
   readonly gui: GUI<App>;
   readonly titleScreen: TitleScreen;
 
-  constructor() {
+  constructor(scenario: Scenario) {
     super('canvas', WIDTH, HEIGHT, { defaultFont: FONT });
+    this.scenario = scenario;
 
     this.gui = new GUI(this);
     this.gui.setTheme(
@@ -22,7 +25,9 @@ export class App extends GraphicsApp {
       })
     );
 
-    this.titleScreen = new TitleScreen(this, () => this.startGame());
+    this.titleScreen = new TitleScreen(this, scenario.title, scenario.helpLines, () =>
+      this.startGame()
+    );
     this.showTitleScreen();
   }
 
@@ -32,12 +37,18 @@ export class App extends GraphicsApp {
   }
 
   private startGame(): void {
-    const game = new Game(this);
+    const game = new Game(this, this.scenario);
+    const talents = game.player.talents;
 
+    // Put starting abilities on the shortcut bar, and new ones as the player learns them
     const shortcutBar = new ShortcutBar(1, 70, 10);
-    for (let i = 0; i < game.player.talents.length; i++) {
-      shortcutBar.addTalent(game.player.talents.get(i));
+    for (const talent of talents) {
+      shortcutBar.addTalent(talent);
     }
+    talents.addListener({
+      onAdd: (_, talent): void => shortcutBar.addTalent(talent),
+      onRemove: (): void => {},
+    });
 
     this.gui.addChild(new PlayerFrame(game));
     this.gui.addChild(new EnemyFrames(game));

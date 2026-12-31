@@ -42,3 +42,21 @@ export function drawShadowedCenteredString(
   app.drawCenteredString(x + scale, y + scale, str, shadowColor, scale);
   app.drawCenteredString(x, y, str, color, scale);
 }
+
+/** Splits text into lines of at most maxChars characters, breaking between words. */
+export function wrapText(text: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && line.length + 1 + word.length > maxChars) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) {
+    lines.push(line);
+  }
+  return lines;
+}

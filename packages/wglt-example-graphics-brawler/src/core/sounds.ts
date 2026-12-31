@@ -17,3 +17,7 @@ export function playStartTargetingSound(): void {
 export function playCancelTargetingSound(): void {
   zzfx(...[0.5, 0, 660, 0.02, 0.02, 0.02, 2, , , , -220, 0.02, , , , , , 0.25, 0.02, , -1600]);
 }
+
+export function playRewardSound(): void {
+  zzfx(...[0.3, , 337, 0.02, 0.07, 0.11, , 3.5, , 36, , , , , , , 0.08, 0.81, 0.04]);
+}
