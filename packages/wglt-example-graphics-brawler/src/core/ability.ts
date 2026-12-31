@@ -190,7 +190,7 @@ function applyEffects(ability: Ability, caster: Actor, center: PointLike): void 
 }
 
 /** Returns whether a tile, offset from the area's center, is inside the area. */
-function isInArea(area: Area, dx: number, dy: number): boolean {
+export function isInArea(area: Area, dx: number, dy: number): boolean {
   if (area.shape === 'radius') {
     return Math.hypot(dx, dy) <= area.radius;
   }

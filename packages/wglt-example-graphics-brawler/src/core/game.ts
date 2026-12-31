@@ -3,6 +3,7 @@ import {
   ArrayList,
   type Color,
   computePath,
+  fromRgb,
   Message,
   MessageLog,
   type PointLike,
@@ -13,7 +14,7 @@ import {
   TileMapRenderer,
   Vec2,
 } from 'wglt';
-import { castAbility } from './ability';
+import { type Ability, castAbility, isInArea } from './ability';
 import type { Actor } from './actor';
 import type { Animation } from './animations/animation';
 import type { App } from './app';
@@ -30,6 +31,11 @@ import type { Talent } from './talent';
 
 /** Milliseconds before the game over screen accepts input. */
 const GAME_OVER_DELAY = 2000;
+
+/** Tile shading while targeting: tiles in range, valid targets, and the area an ability hits. */
+const RANGE_COLOR = fromRgb(255, 255, 255, 28);
+const VALID_TARGET_COLOR = fromRgb(255, 255, 0, 72);
+const AREA_COLOR = fromRgb(255, 0, 0, 80);
 
 /** Number of rewards offered after each level. */
 const REWARD_CHOICES = 3;
@@ -136,6 +142,7 @@ export class Game extends AppState<App> {
     }
 
     this.drawTileMap();
+    this.drawTargetTiles();
     this.drawActors();
     this.drawTargeting();
     this.drawAnimations();
@@ -429,6 +436,53 @@ export class Game extends AppState<App> {
     sortView.sort((a, b) => this.actors.get(a).y - this.actors.get(b).y);
     for (let i = 0; i < n; i++) {
       this.actors.get(sortView[i]).draw();
+    }
+  }
+
+  /** Returns whether the player could choose a tile as the target for an ability. */
+  private isValidTarget(ability: Ability, x: number, y: number): boolean {
+    if (!this.tileMap.getCell(x, y) || this.player.distanceTo({ x, y }) > ability.range) {
+      return false;
+    }
+    if (ability.targeting === 'enemy') {
+      return !!this.getEnemyAt(x, y);
+    }
+    if (ability.targeting === 'freeTile') {
+      return !this.isBlocked(x, y);
+    }
+    return true;
+  }
+
+  /**
+   * While targeting, shades the tiles in range, brighter where the target is valid.
+   * When the cursor is on a valid target, tints the tiles an area ability would hit.
+   */
+  private drawTargetTiles(): void {
+    const ability = this.targetTalent?.ability;
+    if (!ability) {
+      return;
+    }
+    const showArea =
+      ability.area.shape !== 'target' && this.isValidTarget(ability, this.cursor.x, this.cursor.y);
+    // When every tile in range is valid, highlighting them all would only add noise
+    const highlightValid = ability.targeting !== 'tile';
+
+    for (let y = 0; y < this.tileMap.height; y++) {
+      for (let x = 0; x < this.tileMap.width; x++) {
+        let color: Color | undefined;
+        if (showArea && isInArea(ability.area, x - this.cursor.x, y - this.cursor.y)) {
+          color = AREA_COLOR;
+        } else if (highlightValid && this.isValidTarget(ability, x, y)) {
+          color = VALID_TARGET_COLOR;
+        } else if (this.player.distanceTo({ x, y }) <= ability.range) {
+          color = RANGE_COLOR;
+        }
+        if (color) {
+          const px = x * TILE_SIZE - this.viewport.x;
+          const py = y * TILE_SIZE - this.viewport.y;
+          fillRect(this.app, px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2, color);
+        }
+      }
     }
   }
 
