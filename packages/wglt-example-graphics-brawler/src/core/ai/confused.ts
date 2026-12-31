@@ -13,6 +13,14 @@ export class ConfusedAI extends AI {
     this.turnsLeft = turns;
   }
 
+  get status(): string | undefined {
+    // At 0 the actor recovers and acts normally on its next turn
+    if (this.turnsLeft <= 0) {
+      return undefined;
+    }
+    return `CONFUSED: ${this.turnsLeft} ${this.turnsLeft === 1 ? 'TURN' : 'TURNS'}`;
+  }
+
   doAi(): void {
     if (this.turnsLeft > 0) {
       const rng = this.actor.game.rng;

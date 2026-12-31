@@ -9,7 +9,7 @@ const PANEL_WIDTH = 200;
 const FRAME_HEIGHT = 50;
 const HEALTH_BAR_WIDTH = 38;
 
-/** The level number, and a portrait and health bar for each enemy, down the right side. */
+/** The level number, and a portrait, health bar, and status for each enemy, down the right side. */
 export class EnemyFrames extends Component {
   readonly game: Game;
 
@@ -49,6 +49,11 @@ export class EnemyFrames extends Component {
     const healthWidth = Math.round((HEALTH_BAR_WIDTH * enemy.hp) / enemy.maxHp);
     fillRect(app, x + 50, y + 22, HEALTH_BAR_WIDTH, 7, Palette.DARK_GRAY);
     fillRect(app, x + 50, y + 22, healthWidth, 7, Palette.MEDIUM_GREEN);
-    app.drawString(x + 50, y + 32, `${enemy.hp}/${enemy.maxHp}`, Palette.WHITE);
+    app.drawString(x + 54 + HEALTH_BAR_WIDTH, y + 22, `${enemy.hp}/${enemy.maxHp}`, Palette.WHITE);
+
+    const status = enemy.ai?.status;
+    if (status) {
+      app.drawString(x + 50, y + 33, status, Palette.ORANGE);
+    }
   }
 }

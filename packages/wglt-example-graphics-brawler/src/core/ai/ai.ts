@@ -9,4 +9,9 @@ export abstract class AI {
   }
 
   abstract doAi(): void;
+
+  /** A short status for the HUD, such as "CONFUSED: 2 TURNS", or undefined for none. */
+  get status(): string | undefined {
+    return undefined;
+  }
 }
